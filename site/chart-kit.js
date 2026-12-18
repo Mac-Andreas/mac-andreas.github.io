@@ -22,41 +22,74 @@
 
   // The site's chart colours, all of them, in one place (servers.js and
   // benchmarks.js read them from ChartKit.palette; nothing else names a
-  // chart colour). On the asphalt ground (#111310):
-  //   series   the categories, always in this order; each at least 4.9:1 on
-  //            the ground, and no two close under deuteranopia (the three on
-  //            the yellow axis there, ember, green and sand, are a lightness
-  //            step apart: L 61, 74, 87)
+  // chart colour), for each mode: Asphalt (dark) and Paper (light).
+  //   series   the categories, always in this order; each at least 4.3:1 on
+  //            its ground. On Asphalt no two are close under deuteranopia
+  //            (the three on the yellow axis there, ember, green and sand,
+  //            are a lightness step apart: L 61, 74, 87)
   //   neutral  a single series that stands for no category (the ink at 75%)
   //   fill     low to high, for a level (how full): green, sand, ember
   //   grid     hairlines, the ink at 12%; axis: the secondary ink (62%)
-  const GROUND = '#111310', INK = '#EDE3C8', AXIS = '#999482', GRID = '#2B2C26';
-  const HUES = { ember: '#E8721C', sand: '#F0D78C', green: '#A3C152', teal: '#35978A', sky: '#86C8FF', violet: '#8E72D8', rose: '#F2A7C3' };
   const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t)
     .toString(16).padStart(2, '0')).join('').toUpperCase();
+  const MODES = {
+    dark:  { ground: '#111310', ink: '#EDE3C8',
+             hues: { ember: '#E8721C', sand: '#F0D78C', green: '#A3C152', teal: '#35978A', sky: '#86C8FF', violet: '#8E72D8', rose: '#F2A7C3' } },
+    light: { ground: '#F4EEDD', ink: '#1C1E19',
+             hues: { ember: '#C2540A', sand: '#8F6A00', green: '#5F7F26', teal: '#0F7B6C', sky: '#2B6CB0', violet: '#6B4FC8', rose: '#B83E73' } },
+  };
+  const HUE_KEYS = ['ember', 'sand', 'green', 'teal', 'sky', 'violet', 'rose'];
+  const rampOf = (hex, n, ground) => Array.from({ length: Math.max(1, n) }, (_, i) => mix(hex, ground, n > 1 ? 0.62 * i / (n - 1) : 0));
+  const colours = (m) => {
+    const { ground, ink, hues } = MODES[m];
+    return {
+      ...hues, ground, ink, axis: mix(ink, ground, 0.38), grid: mix(ink, ground, 0.88), neutral: mix(ink, ground, 0.25),
+      series: HUE_KEYS.map(k => hues[k]),
+      fill: [hues.green, mix(hues.green, hues.sand, 0.5), hues.sand, mix(hues.sand, hues.ember, 0.5), hues.ember, mix(hues.ember, ground, 0.3)],
+    };
+  };
+  // Every colour the palette can give, in order, for a mode: the same place
+  // in the other mode's list is its counterpart. A chart keeps the colours it
+  // was given; they are turned into the mode on screen when it is drawn, so
+  // changing the mode needs nothing from whoever made the chart.
+  const everyColour = (m) => {
+    const c = colours(m), base = [...c.series, c.neutral, c.ink];
+    return [...c.series, c.neutral, c.ink, c.ground, c.axis, c.grid, ...c.fill, ...c.series.map(h => mix(h, c.ground, 0.4)),
+      ...base.flatMap(h => Array.from({ length: 12 }, (_, n) => rampOf(h, n + 1, c.ground)).flat())];
+  };
+  const pairs = (from, to) => { const a = everyColour(from), b = everyColour(to), out = new Map(); a.forEach((c, i) => { if (!out.has(c)) out.set(c, b[i]); }); return out; };
+  const INTO = { light: pairs('dark', 'light'), dark: pairs('light', 'dark') };
+  const modeNow = () => {
+    const t = document.documentElement.getAttribute('data-theme');
+    return t === 'light' || t === 'dark' ? t : (typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  };
+  let mode = modeNow();
+  const inMode = (hex) => INTO[mode].get(String(hex).toUpperCase()) || hex;
   const palette = {
-    ...HUES, ground: GROUND, ink: INK, axis: AXIS, grid: GRID,
-    neutral: mix(INK, GROUND, 0.25),
-    series: [HUES.ember, HUES.sand, HUES.green, HUES.teal, HUES.sky, HUES.violet, HUES.rose],
-    fill: [HUES.green, mix(HUES.green, HUES.sand, 0.5), HUES.sand, mix(HUES.sand, HUES.ember, 0.5), HUES.ember, mix(HUES.ember, GROUND, 0.3)],
+    ...colours(mode),
     // One hue in n steps, the full colour first, fading towards the ground
     // (ordered things: versions newest first, a measure and its lows).
-    ramp: (hex, n) => Array.from({ length: Math.max(1, n) }, (_, i) => mix(hex, GROUND, n > 1 ? 0.62 * i / (n - 1) : 0)),
+    ramp: (hex, n) => rampOf(hex, n, palette.ground),
     mix,
+    get mode() { return mode; },
   };
-  const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = () => document.documentElement.getAttribute('data-motion') === 'reduce'
+    || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   if (typeof Chart !== 'undefined') Chart.defaults.font.family = '"Inter", system-ui, -apple-system, sans-serif';
 
   const THEMES = {
-    site:     { label: 'Site (dark)', bg: GROUND, grid: GRID, text: INK, axis: AXIS, accent: INK },
+    site:     { label: 'Site', bg: '#111310', grid: '#2B2C26', text: '#EDE3C8', axis: '#999482', accent: '#EDE3C8' },   // (drawn from the palette of the mode on screen: themeOf)
     midnight: { label: 'Midnight',    bg: '#0B1020', grid: '#1E293B', text: '#E2E8F0', axis: '#94A3B8', accent: '#FBBF24' },
     light:    { label: 'Light',       bg: '#FFFFFF', grid: '#E5E7EB', text: '#1F2937', axis: '#6B7280', accent: '#B45309' },
     paper:    { label: 'Paper',       bg: '#F5EFE0', grid: '#DDD3BC', text: '#2E2A1F', axis: '#6B634E', accent: '#8B5A1A' },
   };
-  const TOOLTIP = {
-    backgroundColor: mix(GROUND, INK, 0.06), borderColor: mix(GROUND, INK, 0.24), borderWidth: 1, cornerRadius: 0,
-    titleColor: INK, bodyColor: INK, footerColor: AXIS, padding: 10, boxPadding: 4,
-  };
+  // (its colours follow the mode: setTooltip)
+  const TOOLTIP = { borderWidth: 1, cornerRadius: 0, padding: 10, boxPadding: 4 };
+  const setTooltip = () => Object.assign(TOOLTIP, {
+    backgroundColor: mix(palette.ground, palette.ink, 0.06), borderColor: mix(palette.ground, palette.ink, 0.24),
+    titleColor: palette.ink, bodyColor: palette.ink, footerColor: palette.axis,
+  });
+  setTooltip();
 
   const PRESETS = [
     { key: '1D', days: 1 }, { key: '1W', days: 7 }, { key: '1M', days: 30 }, { key: '3M', days: 91 },
@@ -107,10 +140,12 @@
   function setPref(rec, key, val) { (store[rec.id] ||= {})[key] = val; save(); }
   function delPref(rec, key) { if (store[rec.id]) { delete store[rec.id][key]; save(); } }
   function themeOf(p) {
-    const T = THEMES[p.theme] || THEMES.site;
-    return { bg: hex6(p.bg, T.bg), grid: hex6(p.grid, T.grid), text: hex6(p.text, T.text), axis: hex6(p.axis, T.axis), accent: T.accent };
+    const site = p.theme === 'site';
+    const T = site ? { bg: palette.ground, grid: palette.grid, text: palette.ink, axis: palette.axis, accent: palette.ink } : THEMES[p.theme];
+    // (the site's own look sits on the page: no painted ground unless one was chosen)
+    return { bg: hex6(p.bg, T.bg), grid: hex6(p.grid, T.grid), text: hex6(p.text, T.text), axis: hex6(p.axis, T.axis), accent: T.accent, clear: site && !p.bg };
   }
-  const colorOf = (p, key, fallback) => hex6(p.colors[key], hex6(fallback));
+  const colorOf = (p, key, fallback) => (p.colors[key] ? hex6(p.colors[key]) : inMode(hex6(fallback)));
 
   // ── time ───────────────────────────────────────────────────────────────────
   // Every time the charts show goes through here: one zone (the browser's
@@ -266,11 +301,11 @@
   });
   const base = (th, exp) => ({
     responsive: true, maintainAspectRatio: false, devicePixelRatio: null,
-    animation: { duration: CALM ? 0 : 350 },
+    animation: { duration: calm() ? 0 : 350 },
     plugins: {
       legend: { display: false },
       tooltip: { ...TOOLTIP },
-      ckBg: { color: exp && !exp.withBg ? null : th.bg },
+      ckBg: { color: exp ? (exp.withBg ? th.bg : null) : (th.clear ? null : th.bg) },
       ckCross: { enabled: false },
       datalabels: { display: false },
     },
@@ -490,7 +525,7 @@
       labels: {
         // (inside a bar: the ground colour on the series' light fills, 4.9:1 at
         // the least; left out where the segment is too short to hold it)
-        value: { color: GROUND, font: { size: 11, weight: '600' }, anchor: 'center', align: 'center',
+        value: { color: th.bg, font: { size: 11, weight: '600' }, anchor: 'center', align: 'center',
           formatter: (v, c) => {
             if (!(v > 0)) return '';
             const el = c.chart.getDatasetMeta(c.datasetIndex).data[c.dataIndex];
@@ -524,7 +559,7 @@
     };
     o.plugins.tooltip = { ...TOOLTIP, callbacks: { label: (c) => `${c.label}: ${fmt(c.parsed)} (${pct(c.parsed, c.dataset.data)}%)` } };
     o.plugins.datalabels = DL && p.values && s.showValues !== false ? {
-      color: s.outside ? th.text : GROUND, anchor: s.outside ? 'end' : 'center', align: s.outside ? 'end' : 'center',
+      color: s.outside ? th.text : th.bg, anchor: s.outside ? 'end' : 'center', align: s.outside ? 'end' : 'center',
       offset: s.outside ? 8 : 0, clamp: true, font: { size: s.outside ? 11 : 10, weight: '700' },
       formatter: (v, c) => { const q = pct(v, c.dataset.data); return s.outside ? `${fmt(v)} (${q}%)` : (q >= 6 ? fmt(v) : ''); },
     } : { display: false };
@@ -945,9 +980,20 @@
     stacked: (id, spec) => upsert(id, 'stacked', spec),
     doughnut: (id, spec) => upsert(id, 'doughnut', spec),
     destroy,
-    palette, calm: CALM, tooltip: TOOLTIP, time: Time,
+    palette, tooltip: TOOLTIP, time: Time, inMode,
+    get calm() { return calm(); },
+    // The mode changed (Settings, or the device's own): the palette becomes
+    // that mode's and every chart is drawn again in it.
+    setMode(m) {
+      mode = m === 'light' ? 'light' : 'dark';
+      Object.assign(palette, colours(mode));
+      setTooltip();
+      this.redrawAll();
+    },
     // Every chart drawn again as it stands (the zone or the theme changed).
     redrawAll() { for (const id in recs) { try { render(recs[id]); } catch {} } },
     resizeAll() { for (const id in recs) { try { recs[id].chart && recs[id].chart.resize(); } catch {} } },
   };
+  document.addEventListener('ma:theme', () => window.ChartKit.setMode(modeNow()));
+  if (typeof matchMedia === 'function') matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => window.ChartKit.setMode(modeNow()));
 })();

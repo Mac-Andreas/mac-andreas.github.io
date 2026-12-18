@@ -212,6 +212,9 @@
   }
   window.addEventListener('hashchange', () => { const t = tabFromHash(); if (t) activate(t); });
 
+  // The time zone changed (Settings): the tab on screen written again in it.
+  document.addEventListener('ma:timezone', () => { if (_servers || ['othergames', 'sources', 'embed'].includes(_activeTab)) renderTab(_activeTab); });
+
   // ── boot ────────────────────────────────────────────────────────────────────
   panelsEl.innerHTML = `
     <section class="dash-panel" data-tab="live"      data-active="true"></section>
@@ -1348,7 +1351,7 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
     ]).then(([h, o]) => {
       [h?.updated_at, o?.updated_at].forEach(s => { const t = Date.parse(s); if (Number.isFinite(t)) stamps.push(t); });
       const newest = stamps.length ? Math.max(...stamps) : Date.now();
-      const abs = new Date(newest).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const abs = window.ChartKit.time.stamp(new Date(newest).getTime());
       elx.innerHTML = `Last update: ${relativeTime(newest)} <span class="dim">(updates hourly)</span>`;
       elx.title = abs;
     });

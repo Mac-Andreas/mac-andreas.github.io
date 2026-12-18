@@ -757,16 +757,23 @@
       if (a) appTabs.setData(a, picked ? 'macs' : null); else appTabs.fail('The MacAndreas totals could not be loaded. Try again in a moment.');
     }
     if (toolsTabs) {
-      if (omp) toolsTabs.setData(omp); else toolsTabs.fail('The open.mp tools’ totals could not be loaded. Try again in a moment.');
+      if (omp) { tools = omp; toolsTabs.setData(omp); } else toolsTabs.fail('The open.mp tools’ totals could not be loaded. Try again in a moment.');
     }
     const count = document.getElementById('home-macs-count');
     if (count && a && a.usage) count.textContent = fmt(a.usage.installs);
   });
+  // The mode, the colours or the time zone changed (Settings): both panes
+  // drawn again as they stand.
+  let tools = null;
+  const again = () => { if (app && appTabs) appTabs.update(app); if (tools && toolsTabs) toolsTabs.update(tools); };
+  document.addEventListener('ma:theme', again);
+  document.addEventListener('ma:timezone', again);
+
   // Read again every hour while the page is open (the data job runs hourly):
   // newer numbers drawn in place.
   setInterval(async () => {
     const [a, omp] = await Promise.all([load('data/app-analytics.json'), load('data/omp-analytics.json')]);
     if (a && appTabs && (!app || a.generated_at !== app.generated_at)) { app = a; appTabs.update(a); }
-    if (omp && toolsTabs) toolsTabs.update(omp);
+    if (omp && toolsTabs) { tools = omp; toolsTabs.update(omp); }
   }, 60 * 60 * 1000);
 })();

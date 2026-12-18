@@ -11,14 +11,58 @@
 <meta http-equiv="Expires" content="0" />
 <title>Mac-Andreas · Native Mac tools for open.mp</title>
 <meta name="description" content="Native Mac ports, tools and live server analytics for the open.mp / SA-MP community." />
+<script>
+// Settings saved on this device (site/settings.js), applied before first paint:
+// the mode, your own colours, and the accessibility settings.
+(function(){
+  try {
+    var d = document.documentElement;
+    var m = localStorage.getItem('themeMode');
+    if (m === 'light' || m === 'dark') d.setAttribute('data-theme', m);
+    var a = JSON.parse(localStorage.getItem('a11y') || '{}');
+    var ok = { font: ['readable', 'hyperlegible', 'lexend'], align: ['left'], contrast: ['high'], cvd: ['protan', 'deutan', 'tritan'], links: ['underline', 'highlight'], headings: ['outline'], images: ['hide'], guide: ['line', 'mask'], speak: ['on'], motion: ['reduce'] };
+    for (var k in ok) if (ok[k].indexOf(a[k]) > -1) d.setAttribute('data-' + k, a[k]);
+    var n = function (v, lo, hi) { v = typeof v === 'number' ? v : NaN; return v >= lo && v <= hi ? v : null; };
+    var t = n(a.textPct, 75, 200); if (t !== null && t !== 100) d.style.fontSize = t + '%';
+    var lh = n(a.leading, 1, 3); if (lh !== null) { d.setAttribute('data-leading', ''); d.style.setProperty('--a11y-leading', lh); }
+    var ls = n(a.letter, 0.01, 0.5); if (ls !== null) { d.setAttribute('data-letter', ''); d.style.setProperty('--a11y-letter', ls + 'em'); }
+    var wsp = n(a.word, 0.01, 1); if (wsp !== null) { d.setAttribute('data-word', ''); d.style.setProperty('--a11y-word', wsp + 'em'); }
+    var fw = n(a.focusW, 1, 8); if (fw !== null) { d.setAttribute('data-focus', ''); d.style.setProperty('--a11y-focus', fw + 'px'); }
+    var fl = [], inv = n(a.invertPct, 1, 100), hue = n(a.hue, 1, 359), sat = n(a.saturation, 0, 200), con = n(a.contrastPct, 50, 200), bri = n(a.brightness, 50, 150);
+    if (inv !== null) fl.push('invert(' + inv + '%)');
+    if (hue !== null) fl.push('hue-rotate(' + hue + 'deg)');
+    if (sat !== null && sat !== 100) fl.push('saturate(' + sat + '%)');
+    if (con !== null && con !== 100) fl.push('contrast(' + con + '%)');
+    if (bri !== null && bri !== 100) fl.push('brightness(' + bri + '%)');
+    if (fl.length) d.style.filter = fl.join(' ');
+    var cf = typeof a.fontCustom === 'string' ? a.fontCustom.replace(/[^\w \-,'"]/g, '').slice(0, 80) : '';
+    if (cf) { d.setAttribute('data-font', 'custom'); ['--font-body', '--font-display', '--font-mono'].forEach(function (p) { d.style.setProperty(p, cf + ', Inter, sans-serif'); }); }
+    var f = !cf && { hyperlegible: 'Atkinson+Hyperlegible:wght@400;700', lexend: 'Lexend:wght@400;500;600' }[a.font];
+    if (f) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=' + f + '&display=swap'; document.head.appendChild(l); }
+    // Your own colours: six a mode, checked as hex before they are written
+    var c = localStorage.getItem('palette') === 'custom' && JSON.parse(localStorage.getItem('paletteCustom') || 'null');
+    var six = ['primary', 'secondary', 'bg', 'surface', 'text', 'border'], good = function (s) { return s && six.every(function (k) { return /^#[0-9a-f]{6}$/i.test(s[k]); }); };
+    if (c && good(c.dark) && good(c.light)) {
+      var v = function (s) { return '--accent:' + s.primary + ';--ember:' + s.primary + ';--green:' + s.secondary + ';--bg:' + s.bg + ';--bg-2:' + s.surface + ';--ink:' + s.text + ';--text:' + s.text + ';--ink-strong:' + s.text + ';--line:' + s.border + ';--border:' + s.border + ';'; };
+      var on = ':root:root[data-palette="custom"]:not([data-contrast="high"])', st = document.createElement('style');
+      st.id = 'palette-vars';
+      st.textContent = on + '{' + v(c.dark) + '}' + on + '[data-theme="light"]{' + v(c.light) + '}@media (prefers-color-scheme: light){' + on + ':not([data-theme]){' + v(c.light) + '}}';
+      document.head.appendChild(st);
+      d.setAttribute('data-palette', 'custom');
+    }
+  } catch (e) {}
+})();
+</script>
+<meta name="theme-color" content="#111310" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#F4EEDD" media="(prefers-color-scheme: light)" />
 <link rel="icon" type="image/svg+xml" href="assets/brand/mark.svg" />
 <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
-<link rel="stylesheet" href="site/styles.css?v=202612191000" />
+<link rel="stylesheet" href="site/styles.css?v=202612191200" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Geist+Mono:wght@400;600&family=Inter:wght@400;500;600&display=swap" />
-<link rel="stylesheet" href="site/theme.css?v=202612191000" />
-<script src="site/icons.js?v=202612191000" defer></script>
+<link rel="stylesheet" href="site/theme.css?v=202612191200" />
+<script src="site/icons.js?v=202612191200" defer></script>
 </head>
 <body>
 
@@ -186,7 +230,7 @@
         <div class="legal-card-num">01</div>
         <div class="legal-card-tag">No tracking here</div>
         <h2>We don't track you.</h2>
-        <p>This site itself collects no analytics, sets no tracking cookies, and has no accounts or logins. Nothing about your visit is sent anywhere we control, and there is no database of visitors.</p>
+        <p>This site itself collects no analytics, sets no tracking cookies, and has no accounts or logins. Nothing about your visit is sent anywhere we control, and there is no database of visitors. What you choose in Settings (mode, colours, accessibility, language, time zone) is kept in your browser, on your device only.</p>
       </article>
 
       <article class="legal-card">
@@ -291,11 +335,12 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
-<script src="site/chart-kit.js?v=202612191000" defer></script>
-<script src="site/servers.js?v=202612191000" defer></script>
-<script src="site/repos.js?v=202612191000" defer></script>
-<script src="site/benchmarks.js?v=202612191000" defer></script>
-<script src="site/analytics.js?v=202612191000" defer></script>
-<script src="site/section-nav.js?v=202612191000" defer></script>
+<script src="site/chart-kit.js?v=202612191200" defer></script>
+<script src="site/settings.js?v=202612191200" defer></script>
+<script src="site/servers.js?v=202612191200" defer></script>
+<script src="site/repos.js?v=202612191200" defer></script>
+<script src="site/benchmarks.js?v=202612191200" defer></script>
+<script src="site/analytics.js?v=202612191200" defer></script>
+<script src="site/section-nav.js?v=202612191200" defer></script>
 </body>
 </html>

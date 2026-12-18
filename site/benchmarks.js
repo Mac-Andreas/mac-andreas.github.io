@@ -44,77 +44,8 @@
     return t < 60 ? `${t} min` : `${Math.floor(t / 60)} h${t % 60 ? ` ${t % 60} min` : ''}`;
   };
 
-  // ── the page's pieces ──────────────────────────────────────────────────────
-  // A row of plain numbers: [value, what it is, a line under it].
-  const stats = (items) => `<dl class="ax-stats" data-n="${items.length}">${items.map(([value, label, caption]) =>
-    `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd>${caption ? `<p>${esc(caption)}</p>` : ''}</div>`).join('')}</dl>`;
-  // A titled part: a plain heading, a line saying what it shows, its body.
-  // (its controls, a switch or its table's "Show all", sit on the title's
-  // line, at the right)
-  const section = (title, note, body, controls = '') =>
-    `<section class="ax-sec"><div class="ax-head"><h4>${esc(title)}</h4><div class="ax-ctl">${controls}</div></div>${note ? `<p class="ax-note">${note}</p>` : ''}${body}</section>`;
-  const emptyLine = (text) => `<p class="ax-empty">${esc(text)}</p>`;
-  const chart = (id, h, label) => `<div class="chart-panel ax-chart"><div class="canvas-wrap" style="height:${h}px"><canvas id="${id}" role="img" aria-label="${esc(label)}"></canvas></div></div>`;
-  // A share drawn as a rule (0 to 1).
-  const bar = (share) => `<span class="ax-bar" aria-hidden="true"><i style="width:${has(share) ? Math.max(0, Math.min(100, share * 100)).toFixed(1) : 0}%"></i></span>`;
-
-  // Tables. A column: { k, t, num, r(row), tip }: its key (sorted by), its
-  // title, right-aligned figures, its cell, what its title means. A table is
-  // written as a placeholder and filled once its panel's HTML is in the page:
-  // sorted by a header (again: the other way), by pointer or keyboard; with
-  // `limit`, the first rows and a button for the rest.
-  let pending = [];
-  function table(cols, list, opts = {}) {
-    if (!list || !list.length) return emptyLine(opts.empty || 'Nothing has been reported yet.');
-    pending.push({ cols, list, opts });
-    return `<div class="ax-tw" data-t="${pending.length - 1}"><div class="ax-scroll" tabindex="0" role="region" aria-label="${esc(opts.label || 'Table')}"><table class="ax-table"></table></div></div>`;
-  }
-  function fillTables(el) {
-    const queue = pending; pending = [];
-    el.querySelectorAll('.ax-tw[data-t]').forEach((tw) => {
-      const job = queue[+tw.dataset.t]; if (!job) return;
-      tw.removeAttribute('data-t');
-      const { cols, list, opts } = job, tableEl = tw.querySelector('table');
-      let key = opts.sortKey ?? null, down = opts.desc ?? true, all = !opts.limit;
-      let more = null;
-      const val = (r, k) => { const v = r[k]; return has(v) ? +v : (v == null || v === '' ? null : String(v).toLowerCase()); };
-      const draw = () => {
-        const sorted = key == null ? [...list] : [...list].sort((a, b) => {
-          const x = val(a, key), y = val(b, key);
-          if (x === y) return 0;
-          if (x == null) return 1;
-          if (y == null) return -1;
-          if (typeof x !== typeof y) return typeof x === 'number' ? -1 : 1;
-          return (x < y ? -1 : 1) * (down ? -1 : 1);
-        });
-        const shown = all ? sorted : sorted.slice(0, opts.limit);
-        tableEl.innerHTML = `<thead><tr>${cols.map((c) => {
-          const cls = c.num ? ' class="num"' : '';
-          if (!c.t) return `<th${cls} aria-hidden="true"></th>`;
-          if (c.k == null) return `<th${cls} scope="col">${esc(c.t)}</th>`;
-          const sort = c.k === key ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : '';
-          return `<th${cls} scope="col"${sort}><button type="button" data-k="${esc(c.k)}"${c.tip ? ` title="${esc(c.tip)}"` : ''}>${esc(c.t)}</button></th>`;
-        }).join('')}</tr></thead><tbody>${shown.map(r => `<tr ${opts.rowAttrs ? opts.rowAttrs(r) : ''}>${cols.map((c) =>
-          `<td${c.num ? ' class="num"' : c.cls ? ` class="${c.cls}"` : ''}>${c.r ? c.r(r) : esc(r[c.k] ?? '—')}</td>`).join('')}</tr>`).join('')}</tbody>`;
-        if (opts.limit && list.length > opts.limit) {
-          if (!more) {
-            more = document.createElement('button'); more.type = 'button'; more.className = 'ax-more';
-            (tw.closest('.ax-sec')?.querySelector('.ax-head .ax-ctl') || tw).appendChild(more);
-            more.onclick = () => { all = !all; draw(); };
-          }
-          more.textContent = all ? `Show the first ${opts.limit}` : `Show all ${fmt(list.length)}`;
-        }
-      };
-      tableEl.addEventListener('click', (e) => {
-        const b = e.target.closest('th button[data-k]');
-        if (!b) return;
-        if (b.dataset.k === key) down = !down; else { key = b.dataset.k; down = true; }
-        draw();
-        tableEl.querySelector(`th button[data-k="${CSS.escape(key)}"]`)?.focus();
-      });
-      draw();
-    });
-  }
+  // The page's pieces (site/ui.js): a row of numbers, a titled part, tables.
+  const { stats, section, emptyLine, chart, bar, table, fill: fillTables } = window.MAUI;
 
   // Names as the app has them in its code, shown readably.
   const TABS = { build: 'Build', mods: 'Mods', multiplayer: 'Multiplayer', patches: 'Patches', game_settings: 'Game Settings',
@@ -271,7 +202,6 @@
       if (!visible() || !data || drawn.has(current) || typeof Chart === 'undefined' || !window.ChartKit) return;
       drawn.add(current);
       const el = panelsEl.querySelector(`.dash-panel[data-tab="${current}"]`);
-      pending = [];
       drawers[current](el, data);
       fillTables(el);
     };

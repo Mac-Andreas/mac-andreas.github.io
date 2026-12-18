@@ -135,6 +135,61 @@
     };
   }
 
+  // ── what the tabs are written with ───────────────────────────────────────
+  // The page's pieces (site/ui.js) and the reading of each server's free text
+  // (site/classify.js): its genre and its language.
+  const UI = window.MAUI, CL = window.MAClassify;
+  const pctS = (part, whole) => (whole ? UI.pct(part / whole) : '—');
+  // Every server once, with what the tables need: its name and gamemode as
+  // readable text, its genre and language, how full it is, its rank by
+  // players and its share of all players. Worked out once a snapshot.
+  let _rowsOf = null, _rows = null;
+  function rows() {
+    if (_rowsOf === _servers && _rows) return _rows;
+    const all = totals(_servers).totalPlayers;
+    _rows = _servers.map((s) => {
+      const g = CL.genre(s), l = CL.language(s), pc = s.pc || 0, pm = s.pm || 0;
+      return {
+        ip: s.ip, name: CL.clean(s.hn) || '(no name)', gm: CL.clean(s.gm) || '(none)', pc, pm,
+        fill: pm ? pc / pm : null, omp: !!s.omp, platform: s.omp ? 'open.mp' : 'SA-MP', version: (s.vn || 'unknown').replace(/^omp\s+/, ''),
+        locked: !!s.pa, genre: g.genre, genreBy: g.by, lang: l.label, langs: l.list, langRaw: l.raw || '(none)', share: all ? pc / all : null,
+      };
+    }).sort((a, b) => b.pc - a.pc);
+    _rows.forEach((r, i) => { r.rank = i + 1; });
+    _rowsOf = _servers;
+    return _rows;
+  }
+  // Groups of rows by a key, each with its servers and players, largest first.
+  function groups(list, keyOf, by = 'players') {
+    const m = new Map();
+    for (const r of list) for (const k of [].concat(keyOf(r))) {
+      const g = m.get(k) || { name: k, servers: 0, players: 0 };
+      g.servers++; g.players += r.pc; m.set(k, g);
+    }
+    const S = list.length, P = list.reduce((a, r) => a + r.pc, 0);
+    return [...m.values()].map(g => ({ ...g, serverShare: S ? g.servers / S : null, playerShare: P ? g.players / P : null, each: g.servers ? g.players / g.servers : null }))
+      .sort((a, b) => b[by] - a[by] || b.servers - a.servers);
+  }
+  // The columns such a group has: servers and players, each with its share.
+  const GROUP_COLS = [
+    { k: 'servers', t: 'Servers', num: true, r: g => fmt(g.servers) }, { k: 'serverShare', t: 'Share', num: true, r: g => UI.pct(g.serverShare) },
+    { k: 'players', t: 'Players', num: true, r: g => fmt(g.players) }, { k: 'playerShare', t: 'Share', num: true, r: g => UI.pct(g.playerShare) },
+  ];
+  const EACH_COL = { k: 'each', t: 'Players a server', num: true, r: g => UI.fmt(g.each, 1) };
+  // One switch, the same everywhere a view differs only by what is counted:
+  // Servers or Players. Remembered by name; choosing draws the tab again.
+  const _measure = {};
+  const measure = (name, first = 'players') => _measure[name] || first;
+  const measureSwitch = (name, first = 'players') => UI.seg(`measure:${name}`, [['servers', 'Servers'], ['players', 'Players']], measure(name, first), 'Count');
+  panelsEl.addEventListener('click', (e) => {
+    const b = e.target.closest('.seg[data-seg^="measure:"] button');
+    if (!b) return;
+    _measure[b.parentElement.dataset.seg.slice(8)] = b.dataset.v;
+    renderTab(_activeTab);
+  });
+  // The mode changed (Settings): what is drawn here by hand is drawn again.
+  document.addEventListener('ma:theme', () => { if (_servers && ['breakdown'].includes(_activeTab)) renderTab(_activeTab); });
+
   // ── chart factory ─────────────────────────────────────────────────────────
   // Every chart is drawn by ChartKit (site/chart-kit.js), which gives each one
   // the same Customize + Export controls (and, on time-series lines, type chips
@@ -300,98 +355,32 @@
   }
 
   // ══ TAB: Live Servers ═══════════════════════════════════════════════════════
+  // How many are playing now, and every server as one table (rank, genre,
+  // language, players and slots, platform, share): sorted by a header, found
+  // by typing.
   function renderLive(el) {
-    const t = totals(_servers);
-    if (!_rendered.has('live')) {
-      el.innerHTML = `
-        <div class="kpi-row">
-          ${kpi('good',   'Total Players Online (last hour)', 'sv-players')}
-          ${kpi('purple', 'open.mp Players','sv-omp-players')}
-          ${kpi('ember',  'SA-MP Players',  'sv-samp-players')}
-          ${kpi('sand',   'Total Servers',  'sv-total')}
-          ${kpi('purple', 'open.mp Servers','sv-omp')}
-          ${kpi('ember',  'SA-MP Servers',  'sv-samp')}
-        </div>
-
-        <div class="chart-panel" style="margin-bottom:16px">
-          <div class="chart-toolbar"><h3>Top 20 Servers <span class="dim">by players</span> ${tip('The 20 servers with the most players online right now. The number at the end of each bar is the live player count.')}</h3></div>
-          ${canvas('sv-top20', 420)}
-        </div>
-
-        <div class="chart-panel">
-          <div class="chart-toolbar dash-table-toolbar">
-            <h3>All Servers <span class="dim" id="sv-table-count"></span> ${tip('Every server in the open.mp master list. Search by name, gamemode, language or IP; filter by type; sort by players, slots or name. Fill% is players ÷ max slots.')}</h3>
-            <div class="dash-controls">
-              <input type="text" id="sv-search" placeholder="Search name / gamemode / language…" class="dash-input">
-              <select id="sv-filter-type" class="dash-select">
-                <option value="all">All types</option>
-                <option value="omp">open.mp only</option>
-                <option value="samp">SA-MP only</option>
-              </select>
-              <select id="sv-sort" class="dash-select">
-                <option value="players">Sort: Players</option>
-                <option value="max">Sort: Max slots</option>
-                <option value="name">Sort: Name</option>
-              </select>
-            </div>
-          </div>
-          <div class="data-table-wrap">
-            <table class="data-table">
-              <thead><tr><th>#</th><th>Name</th><th>Players</th><th>Max</th><th>Fill</th><th>Gamemode</th><th>Language</th><th>Version</th><th>Type</th></tr></thead>
-              <tbody id="sv-table-body"></tbody>
-            </table>
-          </div>
-        </div>`;
-      ['sv-search', 'sv-filter-type', 'sv-sort'].forEach(id => {
-        const c = document.getElementById(id); if (c) c.addEventListener('input', renderTable);
-      });
-      _rendered.add('live');
-    }
-
-    setText('sv-total', fmt(t.totalServers));
-    setText('sv-omp', fmt(t.ompServers));
-    setText('sv-samp', fmt(t.sampServers));
-    setText('sv-players', fmt(t.totalPlayers));
-    setText('sv-omp-players', fmt(t.ompPlayers));
-    setText('sv-samp-players', fmt(t.sampPlayers));
-
-    const top20 = _servers.filter(s => s.pc > 0).sort((a, b) => (b.pc || 0) - (a.pc || 0)).slice(0, 20);
-    barChart('sv-top20', top20.map(s => (s.hn || '').slice(0, 30)), top20.map(s => s.pc || 0), BLUE, true, { valueTitle: 'Players online', categoryTitle: 'Server' });
-    renderTable();
-  }
-
-  function renderTable() {
-    if (!_servers) return;
-    const q = (document.getElementById('sv-search')?.value || '').toLowerCase();
-    const type = document.getElementById('sv-filter-type')?.value || 'all';
-    const sort = document.getElementById('sv-sort')?.value || 'players';
-    let rows = [..._servers];
-    if (type === 'omp') rows = rows.filter(s => s.omp);
-    if (type === 'samp') rows = rows.filter(s => !s.omp);
-    if (q) rows = rows.filter(s => s.hn?.toLowerCase().includes(q) || s.gm?.toLowerCase().includes(q) || s.la?.toLowerCase().includes(q) || s.ip?.includes(q));
-    if (sort === 'players') rows.sort((a, b) => (b.pc || 0) - (a.pc || 0));
-    if (sort === 'max') rows.sort((a, b) => (b.pm || 0) - (a.pm || 0));
-    if (sort === 'name') rows.sort((a, b) => (a.hn || '').localeCompare(b.hn || ''));
-
-    const count = document.getElementById('sv-table-count');
-    if (count) count.textContent = `${fmt(rows.length)} of ${fmt(_servers.length)}`;
-    const tbody = document.getElementById('sv-table-body');
-    if (!tbody) return;
-    tbody.innerHTML = rows.slice(0, 400).map((s, i) => {
-      const fill = pctOf(s.pc || 0, s.pm || 0);
-      const fc = fill >= 90 ? C.bad : fill >= 60 ? C.sand : C.good;
-      return `<tr>
-        <td class="num dim">${i + 1}</td>
-        <td class="ellip" title="${esc(s.hn)}">${esc(s.hn) || '—'}</td>
-        <td class="num">${s.pc || 0}</td>
-        <td class="num dim">${s.pm || 0}</td>
-        <td class="num" style="color:${fc}">${fill}%</td>
-        <td class="ellip dim" style="max-width:160px" title="${esc(s.gm)}">${esc(s.gm) || '—'}</td>
-        <td class="dim" style="font-size:11px">${esc(s.la) || '—'}</td>
-        <td class="dim" style="font-size:11px">${esc(s.vn) || '—'}</td>
-        <td><span class="badge ${s.omp ? 'omp' : 'samp'}">${s.omp ? 'omp' : 'samp'}</span></td>
-      </tr>`;
-    }).join('') || `<tr><td colspan="9" class="empty-cell">No servers match.</td></tr>`;
+    const t = totals(_servers), list = rows();
+    el.innerHTML = `
+      ${UI.stats([
+        [fmt(t.totalPlayers), 'Players online', 'in the latest hourly snapshot'],
+        [fmt(t.ompPlayers), 'On open.mp servers', `${pctS(t.ompPlayers, t.totalPlayers)} of players`],
+        [fmt(t.sampPlayers), 'On SA-MP servers', `${pctS(t.sampPlayers, t.totalPlayers)} of players`],
+        [fmt(t.totalServers), 'Servers listed', `${fmt(t.activeServers)} with someone playing`],
+        [fmt(t.ompServers), 'open.mp servers', `${pctS(t.ompServers, t.totalServers)} of servers`],
+        [fmt(t.sampServers), 'SA-MP servers', `${pctS(t.sampServers, t.totalServers)} of servers`],
+      ])}
+      ${UI.section('Servers', 'Which servers are the largest, and what each is. Every server on the open.mp list; search by name, gamemode, genre, language, version or address.',
+        UI.table([
+          { k: 'rank', t: '#', num: true, r: r => fmt(r.rank) },
+          { k: 'name', t: 'Server', cls: 'ax-clip', r: r => `<span title="${esc(r.name)}\n${esc(r.gm)}\n${esc(r.ip)}">${esc(r.name)}</span>` },
+          { k: 'genre', t: 'Genre' }, { k: 'lang', t: 'Language' },
+          { k: 'pc', t: 'Players', num: true, r: r => fmt(r.pc) }, { k: 'pm', t: 'Slots', num: true, r: r => fmt(r.pm) },
+          { k: 'fill', t: 'Full', num: true, r: r => UI.pct(r.fill) },
+          { k: 'platform', t: 'Platform' }, { k: 'version', t: 'Version', r: r => `<span class="ax-code">${esc(r.version)}</span>` },
+          { k: 'share', t: 'Share of players', num: true, r: r => UI.pct(r.share) },
+        ], list, { sortKey: 'pc', limit: 25, label: 'Servers', search: r => `${r.name} ${r.gm} ${r.genre} ${r.lang} ${r.langRaw} ${r.platform} ${r.version} ${r.ip}` }),
+        UI.search('Search servers', 'Search servers'))}`;
+    UI.fill(el);
   }
 
   // ══ TAB: Trends ═════════════════════════════════════════════════════════════
@@ -412,7 +401,8 @@
         <div class="chart-panel">
           <h3>open.mp vs SA-MP <span class="dim">players over time</span> ${tip('How the player base splits between open.mp (purple) and legacy SA-MP (orange). Watch open.mp climb as SA-MP declines.')}</h3>${canvas('trend-split', 300)}
         </div>
-        <p class="dash-note" id="trend-note" style="margin-top:14px"></p>`;
+        <p class="dash-note" id="trend-note" style="margin-top:14px"></p>
+        <div id="trend-tables"></div>`;
       el.querySelector('#trend-range-btns').addEventListener('click', (e) => {
         const b = e.target.closest('[data-range]'); if (!b) return;
         _trendRange = b.dataset.range;
@@ -486,6 +476,7 @@
       pctCard('ember',  'SA-MP servers',   a.ss, b.ss, periodLbl, noDelta),
     ].join('');
 
+    drawTrendTables();
     const anyEst = pts.some(p => p.est);
     const hasSacnr = pts.some(p => p.source === 'sacnr');
     // "All" shows current totals (no vs-2010 delta); other ranges show % change.
@@ -497,6 +488,56 @@
         : hasSacnr
           ? `${lead} last ${range.noun}. Real data: SACNR Monitor SA-MP totals (yearly, 2010→2022) + archived open.mp snapshots (2023→), refreshed hourly. The open.mp/SA-MP split only exists from 2023 — earlier years are all SA-MP.`
           : `${lead} last ${range.noun}, from real open.mp snapshots (Internet Archive), refreshed hourly.`;
+  }
+
+  // The history as tables: each month (average, peak, low, change), then the
+  // week's and the day's shape. Days and hours are in the zone times are shown
+  // in. The history has about one snapshot a day before the hourly recorder
+  // and a handful a day since, so each row says how many it stands on.
+  function drawTrendTables() {
+    const box = document.getElementById('trend-tables');
+    if (!box || !_history || _history.length < 2) return;
+    const T = window.ChartKit.time, now = Date.now(), DAY = 86_400_000;
+    const pts = _history.filter(p => !p.est && p.p != null).map(p => ({ t: Date.parse(p.t), p: p.p, s: p.s })).filter(p => Number.isFinite(p.t));
+    const bucket = (list, keyOf, nameOf) => {
+      const m = new Map();
+      for (const p of list) { const k = keyOf(p); const g = m.get(k) || { key: k, name: nameOf(p), n: 0, sum: 0, peak: -Infinity, low: Infinity, servers: 0 }; g.n++; g.sum += p.p; g.servers += p.s || 0; g.peak = Math.max(g.peak, p.p); g.low = Math.min(g.low, p.p); m.set(k, g); }
+      return [...m.values()].map(g => ({ ...g, avg: g.sum / g.n, avgServers: g.servers / g.n }));
+    };
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+    const months = bucket(pts.filter(p => now - p.t < 400 * DAY), p => { const q = T.parts(p.t); return q.y * 12 + q.m - 1; }, p => { const q = T.parts(p.t); return `${MON[q.m - 1]} ${q.y}`; })
+      .sort((a, b) => a.key - b.key);
+    months.forEach((g, i) => { const prev = months[i - 1]; g.change = prev && prev.key === g.key - 1 && prev.avg ? (g.avg - prev.avg) / prev.avg : null; });
+    const recent = pts.filter(p => now - p.t < 180 * DAY);
+    const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], FULL = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
+    const week = bucket(recent, p => WD.indexOf(T.parts(p.t).wd), p => FULL[T.parts(p.t).wd]).sort((a, b) => a.key - b.key);
+    const band = (h) => Math.floor(h / 4);
+    const day = bucket(recent, p => band(T.parts(p.t).h), p => { const b = band(T.parts(p.t).h) * 4; return `${String(b).padStart(2, '0')}:00 to ${String(b + 4).padStart(2, '0')}:00`; }).sort((a, b) => a.key - b.key);
+    const top = Math.max(...week.map(g => g.avg), ...day.map(g => g.avg), 1);
+    const cols = (first) => [
+      first,
+      { k: 'avg', t: 'Average players', num: true, r: g => fmt(Math.round(g.avg)) },
+      { t: '', cls: 'ax-barcell', r: g => UI.bar(g.avg / top) },
+      { k: 'peak', t: 'Peak', num: true, r: g => fmt(g.peak) }, { k: 'low', t: 'Low', num: true, r: g => fmt(g.low) },
+      { k: 'n', t: 'Snapshots', num: true, r: g => fmt(g.n), tip: 'How many recorded snapshots the row stands on.' },
+    ];
+    box.innerHTML = `
+      ${UI.section('Month by month', 'How each month compares with the one before: the average, highest and lowest player count of its snapshots, the last 13 months.',
+        UI.table([
+          { k: 'key', t: 'Month', r: g => esc(g.name) },
+          { k: 'avg', t: 'Average players', num: true, r: g => fmt(Math.round(g.avg)) },
+          { k: 'change', t: 'Change', num: true, r: g => (g.change == null ? '<span class="ax-dash">—</span>' : `<span class="${g.change >= 0 ? 'ax-up' : 'ax-down'}">${g.change >= 0 ? '▲' : '▼'} ${UI.pct(Math.abs(g.change))}</span>`) },
+          { k: 'peak', t: 'Peak', num: true, r: g => fmt(g.peak) }, { k: 'low', t: 'Low', num: true, r: g => fmt(g.low) },
+          { k: 'avgServers', t: 'Average servers', num: true, r: g => fmt(Math.round(g.avgServers)) },
+          { k: 'n', t: 'Snapshots', num: true, r: g => fmt(g.n), tip: 'How many recorded snapshots the month stands on.' },
+        ], months, { sortKey: 'key', label: 'Month by month', empty: 'Not enough history yet. Each month will be listed here with its average, peak and low.' }))}
+      <div class="ax-grid">
+        ${UI.section('By day of the week', 'Which days are busiest: players by weekday over the last 180 days.',
+          UI.table(cols({ k: 'key', t: 'Day', r: g => esc(g.name) }), week, { sortKey: 'key', desc: false, label: 'Players by day of the week', empty: 'Not enough history yet.' }))}
+        ${UI.section('By time of day', `When in the day players are on: four-hour bands in ${esc(T.label())}, the last 180 days. Most snapshots were taken soon after midnight GMT, so the other bands stand on few.`,
+          UI.table(cols({ k: 'key', t: 'Hours', r: g => esc(g.name) }), day, { sortKey: 'key', desc: false, label: 'Players by time of day', empty: 'Not enough history yet.' }))}
+      </div>`;
+    UI.fill(box);
   }
 
   // `periodLbl` (optional) = human period label for the baseline, e.g.
@@ -548,85 +589,104 @@
     }
   }
 
-  // ══ TAB: Breakdown ══════════════════════════════════════════════════════════
+  // ══ TAB: Structure (was Breakdown) ═════════════════════════════════════════
+  // How the player base is spread over the servers: how much the largest
+  // hold, the long tail of small and empty ones, how full they are, which
+  // versions they run, how many are locked.
+  const SIZE_BANDS = [['Empty', 0, 0], ['1 to 9', 1, 9], ['10 to 49', 10, 49], ['50 to 99', 50, 99], ['100 to 499', 100, 499], ['500 and more', 500, Infinity]];
+  const FILL_BANDS = [['Empty', -1, 0], ['Under a quarter', 0, 0.25], ['A quarter to half', 0.25, 0.5], ['Half to three quarters', 0.5, 0.75], ['Three quarters or more', 0.75, 0.9999], ['Full', 0.9999, Infinity]];
+  let _curve = null;
   function renderBreakdown(el) {
-    const t = totals(_servers);
-    if (!_rendered.has('breakdown')) {
-      el.innerHTML = `
-        <div class="kpi-row" id="bd-kpis"></div>
-        <div class="chart-grid">
-          <div class="chart-panel">
-            <div class="chart-toolbar"><h3>Players per Server <span class="dim">distribution</span> ${tip('How many servers fall into each player-count band. Empty (0-player) servers are excluded so you see where the action actually is.')}</h3></div>
-            ${canvas('bd-dist', 240)}
-          </div>
-          <div class="chart-panel">
-            <h3>Capacity <span class="dim">utilisation</span> ${tip('Of servers that have players, how full are they? Each slice = servers whose live players ÷ max-slots falls in that fill band. “Packed” means 90%+ full.')}</h3>
-            ${canvas('bd-cap', 240)}
-          </div>
-        </div>
-        <div class="chart-grid thirds">
-          <div class="chart-panel"><h3>Top Languages ${tip('Server count grouped by the declared language tag. Untagged servers are counted as “Unknown”.')}</h3>${canvas('bd-lang', 240)}</div>
-          <div class="chart-panel"><h3>open.mp Versions ${tip('Which open.mp build each open.mp server runs. Helps gauge upgrade adoption.')}</h3>${canvas('bd-ver', 240)}</div>
-          <div class="chart-panel"><h3>Password <span class="dim">protected</span> ${tip('How many servers require a password to join vs are open. Counts and share shown.')}</h3>${canvas('bd-pass', 240)}</div>
-        </div>
-        <div class="chart-grid">
-          <div class="chart-panel"><h3>open.mp vs SA-MP <span class="dim">servers</span> ${tip('Share of the server count: open.mp (purple) vs legacy SA-MP (orange).')}</h3>${canvas('bd-split', 240)}</div>
-          <div class="chart-panel"><h3>open.mp vs SA-MP <span class="dim">players</span> ${tip('Share of all online players: open.mp (purple) vs SA-MP (orange).')}</h3>${canvas('bd-split-p', 240)}</div>
-        </div>`;
-      _rendered.add('breakdown');
+    const t = totals(_servers), list = rows(), P = t.totalPlayers, S = t.totalServers;
+    const active = list.filter(r => r.pc > 0);
+    const full = list.filter(r => r.pm && r.pc >= r.pm);
+    const locked = list.filter(r => r.locked);
+    const median = active.length ? active[Math.floor((active.length - 1) / 2)].pc : 0;
+    // Concentration: the share of players the largest n servers hold.
+    const sets = [['All servers', list, 'neutral'], ['open.mp', list.filter(r => r.omp), 'violet'], ['SA-MP', list.filter(r => !r.omp), 'ember']];
+    const topShare = (rs, n) => { const all = rs.reduce((a, r) => a + r.pc, 0); return all ? rs.slice(0, n).reduce((a, r) => a + r.pc, 0) / all : null; };
+    const halfAt = (rs) => { const all = rs.reduce((a, r) => a + r.pc, 0); let sum = 0; for (let i = 0; i < rs.length; i++) { sum += rs[i].pc; if (sum * 2 >= all) return i + 1; } return null; };
+    const conc = [1, 5, 10, 50, 100].map(n => ({ n, name: n === 1 ? 'The largest server' : `The largest ${n}`, a: topShare(sets[0][1], n), o: topShare(sets[1][1], n), s: topShare(sets[2][1], n) }));
+    const banded = (bands, of) => bands.map(([name, lo, hi]) => {
+      const rs = list.filter(r => { const v = of(r); return v != null && (lo === hi ? v === lo : lo < 0 ? v <= hi : v > lo - (Number.isInteger(lo) ? 1 : 0) && v <= hi); });
+      const pl = rs.reduce((a, r) => a + r.pc, 0);
+      return { name, servers: rs.length, players: pl, serverShare: S ? rs.length / S : null, playerShare: P ? pl / P : null };
+    });
+    const sizes = banded(SIZE_BANDS, r => r.pc);
+    const fills = FILL_BANDS.map(([name, lo, hi]) => {
+      const rs = list.filter(r => r.pm > 0 && (lo < 0 ? r.pc === 0 : r.pc > 0 && r.fill > lo && r.fill <= hi));
+      const pl = rs.reduce((a, r) => a + r.pc, 0);
+      return { name, servers: rs.length, players: pl, serverShare: S ? rs.length / S : null, playerShare: P ? pl / P : null };
+    });
+    const barCols = (first) => [first,
+      { k: 'servers', t: 'Servers', num: true, r: g => fmt(g.servers) }, { k: 'serverShare', t: 'Share', num: true, r: g => UI.pct(g.serverShare) }, { t: '', cls: 'ax-barcell', r: g => UI.bar(g.serverShare) },
+      { k: 'players', t: 'Players', num: true, r: g => fmt(g.players) }, { k: 'playerShare', t: 'Share', num: true, r: g => UI.pct(g.playerShare) }, { t: '', cls: 'ax-barcell', r: g => UI.bar(g.playerShare) }];
+    const versions = groups(list, r => `${r.platform} ${r.version}`, 'servers').map(g => ({ ...g, platform: g.name.startsWith('open.mp') ? 'open.mp' : 'SA-MP', version: g.name.replace(/^(open\.mp|SA-MP) /, '') }));
+    const platforms = groups(list, r => r.platform, 'players').map(g => ({ ...g, empty: list.filter(r => r.platform === g.name && r.pc === 0).length }));
+    const openness = groups(list, r => (r.locked ? 'Needs a password' : 'Open to anyone'), 'servers');
+    const fullest = active.filter(r => r.pm >= 10).sort((a, b) => b.fill - a.fill || b.pc - a.pc);
+    el.innerHTML = `
+      ${UI.stats([
+        [fmt(active.length), 'Servers with players', `${pctS(active.length, S)} of the ${fmt(S)} listed`],
+        [fmt(S - active.length), 'Empty servers', `${pctS(S - active.length, S)} have nobody on`],
+        [fmt(median), 'Typical server', 'players on the median server that has any'],
+        [fmt(full.length), 'Full servers', 'as many players as slots'],
+        [fmt(locked.length), 'Need a password', `${pctS(locked.length, S)} of servers`],
+      ])}
+      ${UI.section('Concentration', 'How much of the player base do the largest servers hold? Servers in order of size, and the share of all players held so far.',
+        `${UI.chart('bd-curve', 300, 'Share of players held by the largest servers')}
+        ${UI.table([
+          { t: 'Servers', r: g => esc(g.name) },
+          { t: 'Of all players', num: true, r: g => UI.pct(g.a) }, { t: '', cls: 'ax-barcell', r: g => UI.bar(g.a) },
+          { t: 'Of open.mp players', num: true, r: g => UI.pct(g.o) }, { t: 'Of SA-MP players', num: true, r: g => UI.pct(g.s) },
+        ], conc, { label: 'Share of players held by the largest servers' })}
+        <p class="ax-note ax-after">Half of all players are on the largest ${fmt(halfAt(sets[0][1]))} servers; half of open.mp’s on its largest ${fmt(halfAt(sets[1][1]))}, half of SA-MP’s on its largest ${fmt(halfAt(sets[2][1]))}.</p>`)}
+      ${UI.section('Servers by size', 'How long is the tail? Servers grouped by how many are playing, with each group’s share of servers and of players.',
+        UI.table(barCols({ t: 'Players on the server', r: g => esc(g.name) }), sizes, { label: 'Servers by size' }))}
+      ${UI.section('How full servers are', 'Are servers near their limit? Players as a share of slots, for servers that state their slots.',
+        UI.table(barCols({ t: 'Slots taken', r: g => esc(g.name) }), fills, { label: 'How full servers are' }))}
+      ${UI.section('Fullest servers', 'Which servers are closest to full? Servers with ten slots or more, by the share taken.',
+        UI.table([
+          { k: 'name', t: 'Server', cls: 'ax-clip', r: r => `<span title="${esc(r.name)}">${esc(r.name)}</span>` }, { k: 'genre', t: 'Genre' },
+          { k: 'pc', t: 'Players', num: true, r: r => fmt(r.pc) }, { k: 'pm', t: 'Slots', num: true, r: r => fmt(r.pm) }, { k: 'fill', t: 'Full', num: true, r: r => UI.pct(r.fill) },
+          { k: 'platform', t: 'Platform' },
+        ], fullest, { sortKey: 'fill', limit: 10, label: 'Fullest servers', empty: 'No server with ten slots or more has players right now.' }))}
+      ${UI.section('Platforms', 'How do open.mp and SA-MP compare? Servers, players, and how many of each platform’s servers are empty.',
+        UI.table([{ k: 'name', t: 'Platform' }, ...GROUP_COLS, EACH_COL,
+          { k: 'empty', t: 'Empty', num: true, r: g => `${fmt(g.empty)} (${pctS(g.empty, g.servers)})` }], platforms, { sortKey: 'players', label: 'Platforms' }))}
+      ${UI.section('Versions', 'Which versions are in use? The server software each server reports. For open.mp’s rise over time, see Trends.',
+        UI.table([{ k: 'version', t: 'Version', r: g => `<span class="ax-code">${esc(g.version)}</span>` }, { k: 'platform', t: 'Platform' }, ...GROUP_COLS], versions, { sortKey: 'servers', limit: 12, label: 'Versions' }))}
+      ${UI.section('Open or locked', 'Can anyone join? Servers that need a password, and the players on them.',
+        UI.table([{ k: 'name', t: 'Server' }, ...GROUP_COLS, EACH_COL], openness, { sortKey: 'servers', label: 'Open or locked' }))}`;
+    UI.fill(el);
+
+    // The curve: rank across (a log scale: the first few servers matter most),
+    // the share of players held up to that rank up.
+    const cv = document.getElementById('bd-curve');
+    if (_curve) { _curve.destroy(); _curve = null; }
+    if (cv && typeof Chart !== 'undefined') {
+      const cum = (rs) => { const all = rs.reduce((a, r) => a + r.pc, 0); let sum = 0; return rs.filter(r => r.pc > 0).map((r, i) => ({ x: i + 1, y: all ? (sum += r.pc) / all * 100 : 0 })); };
+      _curve = new Chart(cv, {
+        type: 'line',
+        data: { datasets: sets.map(([label, rs, hue]) => ({ label, data: cum(rs), borderColor: KP[hue], backgroundColor: KP[hue], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0 })) },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: { duration: CK.calm ? 0 : 300 },
+          interaction: { mode: 'nearest', axis: 'x', intersect: false },
+          scales: {
+            x: { type: 'logarithmic', min: 1, grid: { color: KP.grid }, border: { color: KP.grid },
+                 ticks: { color: KP.axis, font: { size: 11 }, maxRotation: 0, callback: (v) => ([1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].includes(v) ? fmt(v) : '') },
+                 title: { display: true, text: 'Servers, the largest first', color: KP.axis, font: { size: 11, weight: '500' } } },
+            y: { min: 0, max: 100, grid: { color: KP.grid }, border: { color: KP.grid }, ticks: { color: KP.axis, font: { size: 11 }, callback: (v) => `${v}%` },
+                 title: { display: true, text: 'Share of players held', color: KP.axis, font: { size: 11, weight: '500' } } },
+          },
+          plugins: {
+            datalabels: { display: false },
+            legend: { display: true, position: 'top', align: 'start', labels: { color: KP.ink, font: { size: 12 }, boxWidth: 10, boxHeight: 10, padding: 16 } },
+            tooltip: { ...CK.tooltip, callbacks: { title: (items) => (items[0] ? `The largest ${fmt(items[0].parsed.x)}` : ''), label: (it) => ` ${it.dataset.label}: ${it.parsed.y.toFixed(1)}% of its players` } },
+          },
+        },
+      });
     }
-
-    // Summary cards.
-    const passCount = _servers.filter(s => s.pa).length;
-    const langSet = new Set(_servers.map(s => (s.la || '').trim() || 'Unknown'));
-    const kpiEl = document.getElementById('bd-kpis');
-    if (kpiEl) kpiEl.innerHTML = [
-      kpiVal('ember',  'Total Servers',   fmt(t.totalServers)),
-      kpiVal('good',   'Active (≥1 player)', `${fmt(t.activeServers)} <span class="kpi-sub">${pctOf(t.activeServers, t.totalServers)}%</span>`),
-      kpiVal('purple', 'open.mp share',   `${pctOf(t.ompServers, t.totalServers)}% <span class="kpi-sub">${fmt(t.ompServers)} servers</span>`),
-      kpiVal('sand',   'Languages',       fmt(langSet.size)),
-      kpiVal('info',   'Password-protected', `${fmt(passCount)} <span class="kpi-sub">${pctOf(passCount, t.totalServers)}%</span>`),
-    ].join('');
-
-    // Players-per-server histogram — exclude the 0 bucket; no server reaches
-    // 1000 players in practice so the top band is 500+.
-    const edges = [1, 5, 10, 25, 50, 100, 250, 500, Infinity];
-    const labels = ['1-4', '5-9', '10-24', '25-49', '50-99', '100-249', '250-499', '500+'];
-    const counts = Array(labels.length).fill(0);
-    _servers.forEach(s => {
-      const pc = s.pc || 0;
-      if (pc < 1) return; // drop empty servers
-      for (let i = 0; i < edges.length - 1; i++) { if (pc >= edges[i] && pc < edges[i + 1]) { counts[i]++; break; } }
-    });
-    barChart('bd-dist', labels, counts, BLUE, false, { valueTitle: 'Servers', categoryTitle: 'Players per server' });
-
-    // Capacity utilisation — only populated servers; human-labelled bands.
-    const uLabels = ['1-24%', '25-49%', '50-74%', '75-89%', '90-99%', 'Packed (100%)'];
-    const uEdges  = [0.0001, 25, 50, 75, 90, 100, Infinity];
-    const uCounts = Array(uLabels.length).fill(0);
-    _servers.filter(s => (s.pc || 0) > 0 && s.pm).forEach(s => {
-      const u = (s.pc / s.pm) * 100;
-      for (let i = 0; i < uEdges.length - 1; i++) { if (u >= uEdges[i] && u < uEdges[i + 1]) { uCounts[i]++; break; } }
-      if (u >= 100) uCounts[uCounts.length - 1]++;
-    });
-    // Capacity utilisation → green (empty-ish) to red (packed) tint.
-    doughnut('bd-cap', uLabels, uCounts, GREEN_RED);
-
-    // Languages — "Unknown" for blanks (label already does that).
-    const langs = topCounts(_servers, s => (s.la || '').trim() || 'Unknown', 10);
-    barChart('bd-lang', langs.map(x => x[0]), langs.map(x => x[1]), BLUE, true, { valueTitle: 'Servers', categoryTitle: 'Language' });
-
-    // open.mp versions → purple family, dark (newest) → light (oldest).
-    const vers = topCounts(t.omp, s => s.vn || 'Unknown', 8);
-    doughnut('bd-ver', vers.map(x => x[0]), vers.map(x => x[1]), PURPLES);
-
-    // Password protected — green = open (unlocked), red = password (locked).
-    doughnut('bd-pass', ['Open', 'Password'], [t.totalServers - passCount, passCount], [C.good, C.bad]);
-
-    // open.mp vs SA-MP — purple vs orange, 2 slices, labels OUTSIDE the ring with
-    // "value (pct%)", theme-aware white text. No click-to-filter (only 2 values).
-    doughnut('bd-split',   ['open.mp', 'SA-MP'], [t.ompServers, t.sampServers], [OMP, SAMP], { outside: true });
-    doughnut('bd-split-p', ['open.mp', 'SA-MP'], [t.ompPlayers, t.sampPlayers], [OMP, SAMP], { outside: true });
   }
 
   // ══ TAB: Geography ══════════════════════════════════════════════════════════
@@ -637,7 +697,7 @@
           Every server plotted by IP geolocation (geojs.io · HTTPS · no key) on a
           borderless dark basemap — circle size = servers in that area, colour = player load.
         </p>
-        <div class="kpi-row" id="geo-kpis"></div>
+        <div id="geo-kpis"></div>
         <div class="geo-map-wrap">
           <div class="geo-map-toolbar">
             <div id="geo-status" class="dash-status">Open this tab to resolve server locations…</div>
@@ -654,10 +714,7 @@
             <span><i style="background:${C.good}"></i>&lt;20 players</span>
           </div>
         </div>
-        <div class="chart-grid" style="margin-top:18px">
-          <div class="chart-panel"><h3>Players by <span class="dim">language</span> ${tip('Total online players summed per declared server language — a rough proxy for which regional communities are most active right now.')}</h3>${canvas('geo-lang-p', 260)}</div>
-          <div class="chart-panel"><h3>Servers by <span class="dim">country</span> ${tip('Top countries by number of servers, resolved from server IP geolocation. Updates after the map finishes locating IPs.')}</h3>${canvas('geo-country', 260)}</div>
-        </div>`;
+        <div id="geo-tables"></div>`;
       el.querySelector('#geo-filter-btns').addEventListener('click', (e) => {
         const b = e.target.closest('[data-filter]'); if (!b) return;
         _mapFilter = b.dataset.filter;
@@ -668,19 +725,6 @@
     }
 
     const t = totals(_servers);
-    const kpis = document.getElementById('geo-kpis');
-    if (kpis) kpis.innerHTML = [
-      kpiVal('good',   'Total Players Online', fmt(t.totalPlayers)),
-      kpiVal('purple', 'open.mp Servers',      fmt(t.ompServers)),
-      kpiVal('info',   `Active Servers ${tip('Servers with at least one player online right now (empty servers excluded).')}`, fmt(t.activeServers)),
-      kpiVal('sand',   'Avg Players/Server',   t.totalServers ? (t.totalPlayers / t.totalServers).toFixed(1) : '0'),
-    ].join('');
-
-    // Players-by-language (kept here; the per-server-count language chart lives
-    // only on the Breakdown tab now — no duplication).
-    const langP = topSum(_servers, s => (s.la || '').trim() || 'Unknown', s => s.pc || 0, 12);
-    barChart('geo-lang-p', langP.map(x => x[0]), langP.map(x => x[1]), BLUE, true, { valueTitle: 'Players online', categoryTitle: 'Language' });
-
     if (_serverMap) setTimeout(() => _serverMap.invalidateSize(), 60);
     if (!_geoLoaded) { _geoLoaded = true; loadMap(); }
     else if (_geoCache) drawCountryChart();
@@ -813,17 +857,31 @@
     if (statusEl) statusEl.textContent = `${resolved} IPs located · showing ${fmt(list.length)} ${_mapFilter === 'all' ? 'servers' : _mapFilter === 'omp' ? 'open.mp servers' : 'SA-MP servers'} · ${fmt(players)} players`;
   }
 
+  // Where the servers are: figures over the map, then every country as a
+  // table and the largest as bars, by servers or by players.
   function drawCountryChart() {
     if (!_geoCache) return;
     const { ipGeo } = _geoCache;
-    const counts = {};
-    filteredServers().forEach(s => {
-      const geo = ipGeo[s.ip?.split(':')[0]];
-      if (!geo) return;
-      counts[geo.country] = (counts[geo.country] || 0) + 1;
-    });
-    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 12);
-    if (top.length) barChart('geo-country', top.map(x => x[0]), top.map(x => x[1]), BLUE, true, { valueTitle: 'Servers', categoryTitle: 'Country' });
+    const shown = new Set(filteredServers().map(s => s.ip));
+    const placed = rows().filter(r => shown.has(r.ip)).map(r => ({ ...r, country: (ipGeo[r.ip?.split(':')[0]] || {}).country })).filter(r => r.country);
+    const by = measure('country', 'servers');
+    const list = groups(placed, r => r.country, by);
+    const kp = document.getElementById('geo-kpis'), box = document.getElementById('geo-tables');
+    const total = filteredServers().length;
+    if (kp) kp.innerHTML = UI.stats([
+      [fmt(placed.length), 'Servers placed', `${pctS(placed.length, total)} of ${fmt(total)}, by their address`],
+      [fmt(list.length), 'Countries', 'with at least one server'],
+      [list[0] ? list[0].name : '—', by === 'servers' ? 'Most servers' : 'Most players', list[0] ? `${fmt(list[0][by])} ${by}, ${UI.pct(by === 'servers' ? list[0].serverShare : list[0].playerShare)}` : ''],
+      [list.length ? UI.pct(list.slice(0, 3).reduce((a, g) => a + (by === 'servers' ? g.serverShare : g.playerShare), 0)) : '—', 'In the top three countries', `of ${by}`],
+    ]);
+    if (!box) return;
+    const top = list.slice(0, 12);
+    box.innerHTML = UI.section('Countries', 'Where are the servers hosted, and how many play on them? A server’s country is where its address is hosted, which is not always where its players are.',
+      `${top.length ? UI.chart('geo-country', Math.max(160, 26 * top.length + 56), 'Largest countries') : ''}
+      ${UI.table([{ k: 'name', t: 'Country' }, ...GROUP_COLS, EACH_COL], list, { sortKey: by, limit: 15, label: 'Countries', empty: 'No server has been placed yet. Countries appear once the addresses are located.' })}`,
+      measureSwitch('country', 'servers'));
+    UI.fill(box);
+    if (top.length) barChart('geo-country', top.map(g => g.name), top.map(g => g[by]), BLUE, true, { valueTitle: by === 'servers' ? 'Servers' : 'Players online' });
   }
 
   // ══ TAB: Other Games ════════════════════════════════════════════════════════
@@ -853,30 +911,16 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
   };
 
   function renderOtherGames(el) {
-    if (!_rendered.has('othergames')) {
-      el.innerHTML = `
-        <p class="dash-note">
-          <strong>Online benchmarking</strong> — how the live San Andreas player base
-          stacks up against other GTA multiplayer platforms, recorded hourly (these
-          platforms’ public APIs aren’t reachable directly from a browser).
-          The <strong>San&nbsp;Andreas</strong> bar stacks every San Andreas platform —
-          <strong>SA-MP</strong> + <strong>open.mp</strong> + <strong>MTA:SA</strong> —
-          while <strong>RAGE:MP</strong> (GTA&nbsp;V) and <strong>VC:MP</strong>
-          (Vice&nbsp;City) get their own bars. alt:V&nbsp;/&nbsp;FiveM probes run hourly and
-          light up automatically if their APIs return. GTA&nbsp;III&nbsp;/&nbsp;IV have no
-          live master.
-        </p>
-        <div class="chart-panel">
-          <h3>Live player benchmark <span class="dim">across platforms · last hour</span> ${tip('Concurrent players per platform from the most recent hourly snapshot. The San Andreas bar stacks SA-MP (orange) + open.mp (purple) + MTA:SA (amber). RAGE:MP and VC:MP get their own bars in their own colour. The number at the end of each bar is that game’s total players. Different games — shown for scale.')}</h3>
-          ${canvas('og-bench', 240)}
-        </div>
-        <div class="chart-panel" style="margin-top:16px">
-          <h3>Players <span class="dim">over time · all platforms</span> ${tip('Concurrent players over time for every platform — San Andreas (SA-MP + open.mp) plus RAGE:MP, MTA:SA and VC:MP — on one shared timeline. Combines hourly recordings with Internet-Archive history. Click a platform chip to show/hide it (Alt/⌥-click = only that one; hover = highlight its line), drag the slider or pick a preset to change dates (default: last month), and use the icons top-right to customize or export the chart.')}</h3>
-          ${canvas('og-players', 340)}
-        </div>
-        <p class="dash-note" id="og-note" style="margin-top:12px"></p>`;
-      _rendered.add('othergames');
-    }
+    const by = measure('platforms');
+    el.innerHTML = `
+      <p class="ax-note">How San Andreas multiplayer compares with the other GTA multiplayer platforms. SA-MP and open.mp come from the live server list;
+        RAGE:MP (GTA V), MTA:SA (San Andreas) and VC:MP (Vice City) are recorded hourly from their own lists. alt:V and FiveM are asked hourly and appear
+        if their lists answer. GTA III and GTA IV have no live list.</p>
+      ${UI.section('Platforms now', 'Which platform is largest right now? One bar a game: San Andreas stacks SA-MP, open.mp and MTA:SA.',
+        UI.chart('og-bench', 240, 'Platforms compared'), measureSwitch('platforms'))}
+      ${UI.section('Platforms over time', 'How has each platform moved? Every platform on one time axis.',
+        UI.chart('og-players', 340, 'Platforms over time'))}
+      <p class="ax-note" id="og-note"></p>`;
     if (_otherHist == null) {
       fetch('data/othergames-history.json').then(r => r.ok ? r.json() : { points: [] })
         .then(o => { _otherHist = Array.isArray(o?.points) ? o.points : []; drawOtherGames(); })
@@ -899,51 +943,30 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
   }
 
   function drawOtherGames() {
-    const hist = _otherHist || [];
     const note = document.getElementById('og-note');
-
-    // Live San Andreas baseline (open.mp + SA-MP) from the current server list.
+    const by = measure('platforms');   // 'players' or 'servers'
+    // Live San Andreas (open.mp + SA-MP) from the current server list; MTA:SA is
+    // a San Andreas platform too, so it stacks into the same bar.
     const sa = _servers ? totals(_servers) : null;
-    // MTA:SA is ALSO a San Andreas platform → it stacks into the San Andreas bar.
-    const mtaPlayers = latestVal('mtasa', 'players') || 0;
-
-    // ── Benchmark bar (PLAYERS only) ──────────────────────────────────────────
-    // San Andreas row stacks SA-MP + open.mp + MTA:SA. Every other GAME (RAGE:MP,
-    // VC:MP, …) is its own single-segment row in its own colour. Each platform's
-    // value is its most-recent non-null player count.
-    const otherGameKeys = Object.keys(OG_PLATFORMS)
-      .filter(k => !['samp', 'omp', 'mtasa'].includes(k))   // SA platforms handled above
-      .filter(k => (latestVal(k, 'players') || 0) > 0);
-
+    const mta = latestVal('mtasa', by) || 0;
+    const others = Object.keys(OG_PLATFORMS).filter(k => !['samp', 'omp', 'mtasa'].includes(k)).filter(k => (latestVal(k, by) || 0) > 0);
     const cats = [];
     if (sa) cats.push('San Andreas');
-    otherGameKeys.forEach(k => cats.push(`${OG_PLATFORMS[k].label} · ${OG_PLATFORMS[k].game}`));
-
+    others.forEach(k => cats.push(`${OG_PLATFORMS[k].label}, ${OG_PLATFORMS[k].game}`));
     if (cats.length) {
       const at = (cat, val) => cats.map(c => (c === cat ? val : 0));
       const datasets = [];
       if (sa) {
-        datasets.push({ key: 'samp',  label: OG_PLATFORMS.samp.label,  color: OG_PLATFORMS.samp.color,  data: at('San Andreas', sa.sampPlayers) });
-        datasets.push({ key: 'omp',   label: OG_PLATFORMS.omp.label,   color: OG_PLATFORMS.omp.color,   data: at('San Andreas', sa.ompPlayers) });
-        if (mtaPlayers > 0)
-          datasets.push({ key: 'mtasa', label: OG_PLATFORMS.mtasa.label, color: OG_PLATFORMS.mtasa.color, data: at('San Andreas', mtaPlayers) });
+        datasets.push({ key: 'samp', label: OG_PLATFORMS.samp.label, color: OG_PLATFORMS.samp.color, data: at('San Andreas', by === 'servers' ? sa.sampServers : sa.sampPlayers) });
+        datasets.push({ key: 'omp', label: OG_PLATFORMS.omp.label, color: OG_PLATFORMS.omp.color, data: at('San Andreas', by === 'servers' ? sa.ompServers : sa.ompPlayers) });
+        if (mta > 0) datasets.push({ key: 'mtasa', label: OG_PLATFORMS.mtasa.label, color: OG_PLATFORMS.mtasa.color, data: at('San Andreas', mta) });
       }
-      otherGameKeys.forEach(k => {
-        const cat = `${OG_PLATFORMS[k].label} · ${OG_PLATFORMS[k].game}`;
-        datasets.push({ key: k, label: OG_PLATFORMS[k].label, color: OG_PLATFORMS[k].color, data: at(cat, latestVal(k, 'players')) });
-      });
-      stackedBar('og-bench', cats, datasets, { valueTitle: 'Players online', categoryTitle: 'Game' });
+      others.forEach(k => datasets.push({ key: k, label: OG_PLATFORMS[k].label, color: OG_PLATFORMS[k].color, data: at(`${OG_PLATFORMS[k].label}, ${OG_PLATFORMS[k].game}`, latestVal(k, by)) }));
+      stackedBar('og-bench', cats, datasets, { valueTitle: by === 'servers' ? 'Servers' : 'Players online' });
     } else {
       destroy('og-bench');
     }
-
-    // ── History lines: players over time for EVERY platform on ONE time axis ──
-    // Includes San Andreas (SA-MP + open.mp, from the long-term server-history)
-    // plus every recorded other platform (RAGE:MP, MTA:SA, VC:MP…). Each platform
-    // is aligned to a shared, sorted set of timestamps with null gaps so lines of
-    // different length plot correctly against the same axis.
-    drawAllPlatformLines('og-players', note,
-      'Players over time across every platform — San Andreas (SA-MP + open.mp) and the other GTA masters (RAGE:MP, MTA:SA, VC:MP), blending hourly recordings with Internet-Archive history.');
+    drawAllPlatformLines('og-players', note, 'Hourly recordings joined to Internet Archive history; a dashed stretch is estimated.', by);
   }
 
   // Players (or servers) over time for SA-MP, open.mp and every other-game
@@ -983,114 +1006,50 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
     if (noteEl) noteEl.textContent = noteText;
   }
 
-  // ══ TAB: Server Analysis ═════════════════════════════════════════════════════
-  // What KIND of servers carry the SA-MP/open.mp scene (gamemode + language
-  // popularity), plus a cross-GAME comparison (SA-MP, open.mp, RAGE:MP, MTA:SA,
-  // VC:MP) by server count and players — the broad "who's playing what" view.
-
-  // Free-text gamemodes are messy ("FZ:RP v5.06 - Rol…", "Grand Larceny"…). Bucket
-  // them into a handful of recognisable genres by keyword; anything unmatched is
-  // "Other". Order matters — first match wins.
-  const GAMEMODE_RULES = [
-    { genre: 'Roleplay',   re: /\brp\b|role\s*play|roleplay|\brpg\b|:rp|rol\b|real life|real-life/i },
-    { genre: 'Cops & Robbers', re: /cops?\s*(and|&|n)?\s*robbers?|\bcnr\b|\bcdc\b/i },
-    { genre: 'Freeroam',   re: /free\s*roam|freeroam|\bfr\b|sandbox/i },
-    { genre: 'Racing',     re: /\brace|racing|drift|stunt/i },
-    { genre: 'Deathmatch', re: /death\s*match|\bdm\b|\btdm\b|war\b|gang\s*war|\bcbug/i },
-    { genre: 'Survival',   re: /survival|zombie|hunger|apocalyp/i },
-    { genre: 'Minigames',  re: /mini\s*game|minigame|party|fun\b/i },
-  ];
-  const gmGenre = (gm) => {
-    const s = (gm || '').trim();
-    if (!s) return 'Unknown';
-    for (const r of GAMEMODE_RULES) if (r.re.test(s)) return r.genre;
-    return 'Other';
-  };
-
+  // ══ TAB: Genres and languages (was Server Analysis) ════════════════════════
+  // What kind of servers there are and who they are for. A server's genre is
+  // read from its gamemode text, or its name when that says nothing
+  // (site/classify.js); its language from its language text.
   function renderAnalysis(el) {
-    if (!_rendered.has('analysis')) {
-      el.innerHTML = `
-        <p class="dash-note">
-          What kind of servers make up the live scene — gamemode genres and the
-          languages players speak — plus how the wider family of GTA multiplayer
-          <strong>games</strong> (SA-MP, open.mp, RAGE:MP, MTA:SA, VC:MP) compares by
-          server count and live players.
-        </p>
-        <div class="chart-grid">
-          <div class="chart-panel">
-            <div class="chart-toolbar"><h3>Gamemode <span class="dim">genres · by servers</span> ${tip('Every SA-MP/open.mp server bucketed into a genre by keywords in its gamemode text (Roleplay, Cops & Robbers, Freeroam, Racing, Deathmatch…). Shows which kinds of servers there are most of.')}</h3></div>
-            ${canvas('an-gm-servers', 260)}
-          </div>
-          <div class="chart-panel">
-            <div class="chart-toolbar"><h3>Gamemode <span class="dim">genres · by players</span> ${tip('The same genre buckets, but weighted by live players — which kinds of servers people actually play on right now.')}</h3></div>
-            ${canvas('an-gm-players', 260)}
-          </div>
-        </div>
-        <div class="chart-grid">
-          <div class="chart-panel"><h3>Top Languages <span class="dim">by players</span> ${tip('Live players summed per declared server language — which language communities are most active.')}</h3>${canvas('an-lang', 260)}</div>
-          <div class="chart-panel"><h3>Top Gamemodes <span class="dim">(raw)</span> ${tip('The most common raw gamemode strings, before genre-bucketing — useful for spotting big individual scripts/communities.')}</h3>${canvas('an-gm-raw', 260)}</div>
-        </div>
-        <div class="chart-panel">
-          <h3>Cross-game <span class="dim">comparison · servers</span> ${tip('How many public servers each GTA-multiplayer game has online right now. SA-MP + open.mp are live from api.open.mp; RAGE:MP, MTA:SA and VC:MP from their public masters (hourly). Number at the end of each bar = server count.')}</h3>
-          ${canvas('an-games-servers', 240)}
-        </div>
-        <div class="chart-panel" style="margin-top:16px">
-          <h3>Servers <span class="dim">over time · all games</span> ${tip('Server count over time for every platform on one shared timeline — combining hourly recordings with Internet-Archive history.')}</h3>
-          ${canvas('an-games-time', 340)}
-        </div>
-        <p class="dash-note" id="an-note" style="margin-top:12px"></p>`;
-      _rendered.add('analysis');
-    }
-    // Other-games history is needed for the cross-game charts; lazy-load it.
-    if (_otherHist == null) {
-      fetch('data/othergames-history.json').then(r => r.ok ? r.json() : { points: [] })
-        .then(o => { _otherHist = Array.isArray(o?.points) ? o.points : []; drawAnalysis(); })
-        .catch(() => { _otherHist = []; drawAnalysis(); });
-    } else {
-      drawAnalysis();
-    }
-  }
-
-  function drawAnalysis() {
-    if (!_servers) return;
-    const t = totals(_servers);
-    const og = _otherHist || [];
-    const latest = og.length ? og[og.length - 1].sources || {} : {};
-    const otherGames = ['ragemp', 'mtasa', 'vcmp'].filter(k => latest[k]);
-
-    // ── Gamemode genres (servers + players) ───────────────────────────────
-    const byGenreServers = topSum(_servers, s => gmGenre(s.gm), () => 1, 8);
-    barChart('an-gm-servers', byGenreServers.map(x => x[0]), byGenreServers.map(x => x[1]), BLUE, true, { valueTitle: 'Servers', categoryTitle: 'Genre' });
-    const byGenrePlayers = topSum(_servers, s => gmGenre(s.gm), s => s.pc || 0, 8);
-    barChart('an-gm-players', byGenrePlayers.map(x => x[0]), byGenrePlayers.map(x => x[1]), BLUE, true, { valueTitle: 'Players online', categoryTitle: 'Genre' });
-
-    // ── Languages by players + raw gamemodes ──────────────────────────────
-    const langP = topSum(_servers, s => (s.la || '').trim() || 'Unknown', s => s.pc || 0, 12);
-    barChart('an-lang', langP.map(x => x[0]), langP.map(x => x[1]), BLUE, true, { valueTitle: 'Players online', categoryTitle: 'Language' });
-    const gmRaw = topSum(_servers.filter(s => (s.pc || 0) > 0), s => (s.gm || '').trim() || 'Unknown', s => s.pc || 0, 12);
-    barChart('an-gm-raw', gmRaw.map(x => x[0].slice(0, 28)), gmRaw.map(x => x[1]), BLUE, true, { valueTitle: 'Players online', categoryTitle: 'Gamemode' });
-
-    // ── Cross-game server-count comparison ────────────────────────────────
-    // One bar per GAME. San Andreas stacks SA-MP + open.mp; others are single
-    // segments in their own colour, with the row total at the bar end.
-    const cats = ['San Andreas'];
-    const at = (cat, val) => cats.map(c => (c === cat ? val : 0));
-    const datasets = [
-      { key: 'samp', label: 'SA-MP',   color: OG_PLATFORMS.samp.color, data: at('San Andreas', t.sampServers) },
-      { key: 'omp',  label: 'open.mp', color: OG_PLATFORMS.omp.color,  data: at('San Andreas', t.ompServers) },
-    ];
-    otherGames.forEach(k => {
-      const cat = `${OG_PLATFORMS[k].label} · ${OG_PLATFORMS[k].game}`;
-      if (!cats.includes(cat)) cats.push(cat);
-      datasets.push({ key: k, label: OG_PLATFORMS[k].label, color: OG_PLATFORMS[k].color, data: cats.map(c => (c === cat ? (latest[k].servers || 0) : 0)) });
-    });
-    // Re-pad every dataset to the final cats length (cats grew as we pushed).
-    datasets.forEach(d => { while (d.data.length < cats.length) d.data.push(0); });
-    stackedBar('an-games-servers', cats, datasets, { valueTitle: 'Servers', categoryTitle: 'Game' });
-
-    // ── Servers over time across every platform ───────────────────────────
-    drawAllPlatformLines('an-games-time', document.getElementById('an-note'),
-      'Server count over time across every platform, blending hourly recordings with Internet-Archive history.', 'servers');
+    const list = rows(), P = list.reduce((a, r) => a + r.pc, 0);
+    const by = measure('genres');
+    const genres = groups(list, r => r.genre, by);
+    const what = Object.fromEntries(CL.GENRES.map(g => [g.name, g.what]));
+    const other = list.filter(r => r.genre === CL.OTHER);
+    const otherPlayers = other.reduce((a, r) => a + r.pc, 0);
+    const otherModes = groups(other, r => r.gm, 'players').map(g => ({ ...g, example: (other.find(r => r.gm === g.name) || {}).name, ofOther: otherPlayers ? g.players / otherPlayers : null }));
+    const byName = list.filter(r => r.genreBy === 'name').length, byMode = list.filter(r => r.genreBy === 'gamemode').length;
+    const langs = groups(list, r => r.lang, 'players');
+    const leftovers = groups(list.filter(r => r.lang === 'Unrecognised'), r => r.langRaw, 'servers');
+    // The matrix: the largest languages down, the largest genres across, players in each.
+    const NOT_A_LANGUAGE = ['Multilingual', 'Not stated', 'Unrecognised'];
+    const topLangs = groups(list, r => r.lang, 'players').filter(g => !NOT_A_LANGUAGE.includes(g.name)).slice(0, 8).map(g => g.name).concat('Multilingual');
+    const topGenres = groups(list, r => r.genre, 'players').slice(0, 6).map(g => g.name);
+    const cell = (i, j) => list.reduce((a, r) => a + (r.lang === topLangs[i] && r.genre === topGenres[j] ? r.pc : 0), 0);
+    const shown = genres.slice(0, 14);
+    el.innerHTML = `
+      ${UI.section('Genres', `What do people play? Each server’s genre, read from its gamemode text (${fmt(byMode)} servers) or, when that is only a version or a date, from its name (${fmt(byName)}).`,
+        `${UI.chart('an-genres', Math.max(180, 26 * shown.length + 56), 'Genres')}
+        ${UI.table([{ k: 'name', t: 'Genre', r: g => `<span title="${esc(what[g.name] || '')}">${esc(g.name)}</span>` },
+          { t: 'What it is', cls: 'ax-wrap', r: g => `<span class="ax-quiet">${esc(what[g.name] || '')}</span>` }, ...GROUP_COLS, EACH_COL], genres, { sortKey: by, label: 'Genres' })}`,
+        measureSwitch('genres'))}
+      ${UI.section('What is in “Other”', `Which servers could no rule place? ${fmt(other.length)} servers (${pctS(other.length, list.length)}) with ${fmt(otherPlayers)} players (${pctS(otherPlayers, P)}): their gamemode text and name name no genre. Their gamemode texts, by players.`,
+        UI.table([
+          { k: 'name', t: 'Gamemode text', cls: 'ax-clip', r: g => `<span class="ax-code" title="${esc(g.name)}">${esc(g.name)}</span>` },
+          { k: 'example', t: 'A server with it', cls: 'ax-clip', r: g => `<span title="${esc(g.example)}">${esc(g.example || '—')}</span>` },
+          { k: 'servers', t: 'Servers', num: true, r: g => fmt(g.servers) }, { k: 'players', t: 'Players', num: true, r: g => fmt(g.players) },
+          { k: 'ofOther', t: 'Of “Other”', num: true, r: g => UI.pct(g.ofOther) }, { k: 'playerShare', t: 'Of all players', num: true, r: g => pctS(g.players, P) },
+        ], otherModes, { sortKey: 'players', limit: 12, label: 'Gamemode texts in Other', empty: 'Every server was placed in a genre.' }))}
+      ${UI.section('Languages', 'Which language communities are largest? The language each server states, tidied into languages; a server that states several is Multilingual.',
+        UI.table([{ k: 'name', t: 'Language' }, ...GROUP_COLS, { t: '', cls: 'ax-barcell', r: g => UI.bar(g.playerShare) }, EACH_COL], langs, { sortKey: 'players', limit: 14, label: 'Languages' }))}
+      ${UI.section('Genres within each language', 'Do communities play different things? Players by language (down) and genre (across): the largest of each. A darker cell holds more players.',
+        UI.heat('Language', topLangs, topGenres, cell, { label: 'Players by language and genre', total: 'These genres' }))}
+      ${UI.section('Language text not recognised', 'What do servers write that is not a language? The texts no rule could read, as written.',
+        UI.table([{ k: 'name', t: 'As written', r: g => `<span class="ax-code">${esc(g.name)}</span>` },
+          { k: 'servers', t: 'Servers', num: true, r: g => fmt(g.servers) }, { k: 'players', t: 'Players', num: true, r: g => fmt(g.players) }], leftovers,
+          { sortKey: 'servers', limit: 10, label: 'Language text not recognised', empty: 'Every stated language was recognised.' }))}`;
+    UI.fill(el);
+    barChart('an-genres', shown.map(g => g.name), shown.map(g => g[by]), BLUE, true, { valueTitle: by === 'servers' ? 'Servers' : 'Players online' });
   }
 
   // ══ TAB: Embed ═══════════════════════════════════════════════════════════════

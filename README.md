@@ -10,7 +10,7 @@
 
 | Section | Description |
 |---|---|
-| **Analytics** | Three panes, chosen on the left, each with its own tabs. **MacAndreas App**: anonymous totals from players who chose to share (Overview, Macs under their codes with chip, CPU and GPU cores and unified memory, Performance by chip, build and graphics setting, Compiling, Mods, Usage, Setup mix). **open.mp Launcher**: the open.mp tools' anonymous totals (Overview, Versions, open.mp Launcher). **SA-MP & open.mp Playerbase**: live server analytics (Live Servers, Trends, Server Analysis, Breakdown, Geography, Benchmarking, Sources, Embed) |
+| **Analytics** | Three panes, chosen on the left, each with its own tabs. **MacAndreas App**: anonymous totals from players who chose to share (Overview, Macs under their codes with chip, CPU and GPU cores and unified memory, Performance by chip, build and graphics setting, Compiling, Mods, Usage, Setup mix). **open.mp Launcher**: the open.mp tools' anonymous totals (Overview, Versions, open.mp Launcher). **SA-MP & open.mp Playerbase**: live server analytics (Live Servers, Trends, Genres and languages, Structure, Geography, Benchmarking, Sources, Embed). A gear in the bar opens Settings: mode and colours, language, accessibility, time zone |
 | **Garage** | Every public repository in the [Mac-Andreas](https://github.com/Mac-Andreas) GitHub org |
 
 ---

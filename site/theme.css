@@ -630,3 +630,19 @@ html[data-images="hide"] :is(img, picture, video, iframe) { visibility: hidden !
 #analytics .ck-slider input[type="range"]::-webkit-slider-thumb { background: var(--bg) !important; }
 #analytics .ck-slider input[type="range"]::-moz-range-thumb { background: var(--bg) !important; }
 .zone-pick { margin-bottom: 14px; }
+
+/* Playerbase tables: a long name is clipped (its title has the whole of it),
+   a description wraps, a heat cell's ground deepens with its figure. */
+.ax-table td.ax-clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.ax-table td.ax-wrap { white-space: normal; min-width: 200px; max-width: 320px; }
+.ax-quiet { color: var(--muted); font-size: 13px; }
+.ax-none { color: var(--muted); padding: 16px 0 !important; }
+.ax-up { color: var(--green); } .ax-down { color: var(--accent); }
+.ax-after { margin: 12px 0 0; }
+.ax-heat-table th[scope="row"] { font-weight: 400; color: var(--text); }
+.ax-heat { background: color-mix(in srgb, var(--accent) calc(var(--h, 0%) * 0.55), transparent); }
+#analytics .ax-search { width: 220px; min-width: 0; }
+@media (max-width: 640px) { #analytics .ax-search { width: 100%; } .ax-table td.ax-clip { max-width: 180px; } }
+/* A chart with no key above it leaves room for its two buttons. */
+#analytics .ax-chart.ck-panel:not(:has(.ck-chips:not([hidden]))) { padding-top: 46px !important; }
+#analytics .ax-chart .ck-chips { padding-right: 64px; }

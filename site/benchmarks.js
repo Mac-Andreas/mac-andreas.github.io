@@ -82,6 +82,9 @@
       : rows(mc.by_chip_memory).find(x => (x.chip ?? x.name) === chip && String(x.memory_gb) === String(row.memory_gb));
     const out = { ...row };
     for (const k of CORE_KEYS) out[k] = has(row[k]) ? +row[k] : hit && has(hit[k]) ? +hit[k] : null;
+    // (a Mac's shortest finished build, when the server gives it: what the machine can do)
+    out.fastest_recompile_minutes = has(row.fastest_recompile_minutes) ? +row.fastest_recompile_minutes
+      : hit && has(hit.fastest_recompile_minutes) ? +hit.fastest_recompile_minutes : null;
     // (a total the two kinds add up to is not a guess)
     if (out.cpu_cores == null && out.cpu_perf_cores != null && out.cpu_eff_cores != null) out.cpu_cores = out.cpu_perf_cores + out.cpu_eff_cores;
     return out;
@@ -395,7 +398,7 @@
             ${fact('Average fps', fps(sel.fps_avg))}${fact('Median fps', fps(sel.fps_median))}${fact('Slowest tenth', fps(sel.fps_p10))}
             ${fact('1% low', fps(sel.fps_p1))}${fact('0.1% low', fps(sel.fps_p01))}${fact('Lowest second', fmt(sel.fps_min))}${fact('Highest second', fmt(sel.fps_max))}
             ${fact('Crash rate', pct(sel.crash_rate))}
-            ${fact('Recompiles', has(sel.recompiles) ? `${fmt(sel.recompiles_ok)} of ${fmt(sel.recompiles)} finished` : '—')}${fact('Typical compile time', mins(sel.recompile_minutes))}
+            ${fact('Recompiles', has(sel.recompiles) ? `${fmt(sel.recompiles_ok)} of ${fmt(sel.recompiles)} finished` : '—')}${has(sel.fastest_recompile_minutes) ? fact('Shortest compile', mins(sel.fastest_recompile_minutes)) : fact('Typical compile time', mins(sel.recompile_minutes))}
           </dl></div>`
         : state.find && state.find.length >= 5 ? emptyLine(`No Mac with the code ${state.find} has reported in the last ${d.days || 90} days.`) : '';
       el.innerHTML = `${filtersHtml(d)}
@@ -478,8 +481,8 @@
         ...(list.some(r => has(r.avg_minutes)) ? [{ k: 'avg_minutes', t: 'Average', num: true, r: r => mins(r.avg_minutes) }] : []),
         { k: 'median_minutes', t: 'Typical time', num: true, r: r => mins(r.median_minutes), tip: 'The median of the runs that finished.' },
         { k: 'p90_minutes', t: 'Slow runs', num: true, r: r => mins(r.p90_minutes), tip: 'Nine runs in ten finished within this time.' },
-        ...(list.some(r => has(r.fastest_minutes)) ? [{ k: 'fastest_minutes', t: 'Fastest', num: true, r: r => mins(r.fastest_minutes) }] : []),
-        ...(list.some(r => has(r.slowest_minutes)) ? [{ k: 'slowest_minutes', t: 'Slowest', num: true, r: r => mins(r.slowest_minutes) }] : []),
+        // (the shortest, not the longest: what a machine can do)
+        ...(list.some(r => has(r.fastest_minutes)) ? [{ k: 'fastest_minutes', t: 'Shortest', num: true, r: r => mins(r.fastest_minutes), tip: 'The shortest run that finished: what the machine can do.' }] : []),
       ];
       const NAMES = { by_chip: ['Chip', chipShort], by_memory_gb: ['Unified memory', (n) => (has(n) ? `${n} GB` : n)], by_mode: ['Kind of run', (n) => RUN_KINDS[n] || words(n)] };
       const part = (o, what) => dimKeys(o, ['by_chip', 'by_memory_gb', 'by_mode']).map((k) => {

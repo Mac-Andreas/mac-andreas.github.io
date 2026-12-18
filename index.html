@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- Always revalidate index.html so a new asset cache-buster (?v=) is picked up
+     on a normal reload — without this the browser may serve a stale index.html
+     that still points at the old ?v=, needing a hard refresh (Cmd+Shift+R). -->
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<title>Mac-Andreas · Native Mac tools for open.mp</title>
+<meta name="description" content="Native Mac ports, tools and live server analytics for the open.mp / SA-MP community." />
+<link rel="icon" type="image/svg+xml" href="assets/brand/mark.svg" />
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+<link rel="stylesheet" href="site/styles.css?v=202612182200" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Geist+Mono:wght@400;600&family=Inter:wght@400;500;600&display=swap" />
+<link rel="stylesheet" href="site/theme.css?v=202612182200" />
+<script src="site/icons.js?v=202612182200" defer></script>
+</head>
+<body>
+
+<nav class="site-nav site-nav-sticky" aria-label="Sections">
+  <a href="#home" class="site-brand"><img class="site-brand-mark" src="assets/brand/mark.svg" alt="" width="24" height="24" />Mac-Andreas</a>
+  <span class="site-nav-links">
+    <a href="#home"        class="site-nav-link">Home</a>
+    <a href="#analytics"   class="site-nav-link">Analytics</a>
+    <a href="#garage"      class="site-nav-link">Garage</a>
+    <a href="#privacy"     class="site-nav-link">Privacy</a>
+    <a href="#legal"       class="site-nav-link">Legal</a>
+  </span>
+</nav>
+
+<main>
+
+  <!-- ===== Home (featured mix) ===== -->
+  <section id="home">
+    <div class="intro">
+      <h1>The game on your Mac, natively. The tools and the numbers around it.</h1>
+      <p>Mac-Andreas makes native Apple-silicon ports and tools for the open.mp and SA-MP community, and publishes live server counts and the frame rates players share.</p>
+    </div>
+
+    <div class="home-grid">
+      <a href="#garage" class="home-card home-card-garage" data-route="garage">
+        <span class="home-tag">Garage</span>
+        <h3>The <span class="accent">toolchain</span></h3>
+        <p class="home-summary" id="home-repo-summary">Every Mac-Andreas repository on GitHub.</p>
+        <div class="home-stat">
+          <strong id="home-repos-count">—</strong><small>repos</small>
+        </div>
+        <span class="home-cta">See garage →</span>
+      </a>
+
+      <a href="#analytics-app" class="home-card home-card-disc" data-route="analytics">
+        <span class="home-tag">MacAndreas App</span>
+        <h3>Macs &amp; <span class="accent">frame rates</span></h3>
+        <p class="home-summary">Which Macs run MacAndreas, and how fast, from players who share.</p>
+        <div class="home-stat">
+          <strong id="home-macs-count">—</strong><small>Macs sharing</small>
+        </div>
+        <span class="home-cta">See the Macs →</span>
+      </a>
+
+      <a href="#analytics-players" class="home-card home-card-dash" data-route="analytics">
+        <span class="home-tag">Playerbase</span>
+        <h3>Live <span class="accent">servers</span></h3>
+        <p class="home-summary">Live open.mp &amp; SA-MP server and player counts.</p>
+        <div class="home-stat">
+          <strong id="home-players-count">—</strong><small>players online</small>
+        </div>
+        <span class="home-cta">Open the playerbase →</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ===== Dashboard ===== -->
+  <!-- Live open.mp / SA-MP server analytics. Reads api.open.mp/servers and
+       geojs.io directly in the browser — no Supabase, no API key. Live snapshot
+       cached hourly; trends read data/server-history.json (hourly recorder). -->
+  <!-- ===== Analytics (site/analytics.js) =====
+       Three panes, chosen on the left, each with its own tabs: MacAndreas
+       App and open.mp Launcher (site/benchmarks.js: anonymous totals from
+       data/app-analytics.json and data/omp-analytics.json, refreshed hourly
+       by the data job; no key, no request to the stats database), and the
+       SA-MP & open.mp Playerbase (site/servers.js: api.open.mp live, the
+       hourly history). -->
+  <section id="analytics">
+    <div class="section-head">
+      <h2><span class="accent">Analytics</span></h2>
+      <span class="meta">From MacAndreas players who chose to share, the open.mp tools, and live SA-MP and open.mp servers</span>
+    </div>
+    <div class="an-layout">
+      <nav class="an-side" role="tablist" aria-orientation="vertical" aria-label="Analytics">
+        <button class="an-tab" role="tab" data-pane="app" aria-selected="true">
+          <svg class="an-ico" aria-hidden="true"><use href="#ico-benchmarks"/></svg>
+          <span><strong>MacAndreas App</strong><small>Macs, frame rates, compile times</small></span>
+        </button>
+        <button class="an-tab" role="tab" data-pane="tools" aria-selected="false">
+          <svg class="an-ico" aria-hidden="true"><use href="#ico-garage"/></svg>
+          <span><strong>open.mp Launcher</strong><small>Server Launcher, Qawno, launcher</small></span>
+        </button>
+        <button class="an-tab" role="tab" data-pane="players" aria-selected="false">
+          <svg class="an-ico" aria-hidden="true"><use href="#ico-dashboard"/></svg>
+          <span><strong>SA-MP &amp; open.mp Playerbase</strong><small>Live servers and players</small></span>
+        </button>
+      </nav>
+      <div class="an-main">
+        <div class="an-pane" id="benchmarks" data-pane="app" data-active="true">
+          <div class="pane-head">
+            <h3>MacAndreas <span class="accent">App</span></h3>
+            <span class="meta">Anonymous totals, only from players who chose to share</span>
+          </div>
+          <nav class="dash-tabs" role="tablist" id="app-tabs" aria-label="MacAndreas App">
+            <button class="dash-tab" role="tab" data-tab="overview" aria-selected="true">Overview</button>
+            <button class="dash-tab" role="tab" data-tab="macs" aria-selected="false">Macs</button>
+            <button class="dash-tab" role="tab" data-tab="performance" aria-selected="false">Performance</button>
+            <button class="dash-tab" role="tab" data-tab="compiling" aria-selected="false">Compiling</button>
+            <button class="dash-tab" role="tab" data-tab="mods" aria-selected="false">Mods</button>
+            <button class="dash-tab" role="tab" data-tab="usage" aria-selected="false">Usage</button>
+            <button class="dash-tab" role="tab" data-tab="setup" aria-selected="false">Setup mix</button>
+          </nav>
+          <div id="app-panels"></div>
+        </div>
+        <div class="an-pane" id="tools-pane" data-pane="tools" data-active="false">
+          <div class="pane-head">
+            <h3>open.mp <span class="accent">Launcher</span></h3>
+            <span class="meta">The open.mp tools for macOS, anonymous devices</span>
+          </div>
+          <nav class="dash-tabs" role="tablist" id="tools-tabs" aria-label="open.mp Launcher">
+            <button class="dash-tab" role="tab" data-tab="overview" aria-selected="true">Overview</button>
+            <button class="dash-tab" role="tab" data-tab="versions" aria-selected="false">Versions</button>
+            <button class="dash-tab" role="tab" data-tab="launcher" aria-selected="false">open.mp Launcher</button>
+          </nav>
+          <div id="tools-panels"></div>
+        </div>
+  <div class="an-pane" id="dashboard" data-pane="players" data-active="false">
+    <div class="pane-head">
+      <h3>SA-MP &amp; open.mp <span class="accent">Playerbase</span>
+        <span class="live-pill" id="dash-live-pill"><span class="live-dot"></span>Live</span>
+      </h3>
+      <span class="meta">open.mp and SA-MP, a live snapshot from <code>api.open.mp</code></span>
+    </div>
+
+    <!-- "Is SA-MP dead?" verdict banner. The answer is the rounded No | Yes box
+         on the right: >1 SA-MP player ⇒ "No" lights up, else "Yes". Both stay
+         dimmed (pulsing) while loading. -->
+    <div id="samp-verdict" class="samp-verdict" data-state="loading">
+      <div class="samp-verdict-body">
+        <span class="samp-verdict-q">Is SA-MP dead?</span>
+        <div class="samp-verdict-sub" id="samp-verdict-sub">Counting live SA-MP players…</div>
+      </div>
+      <div class="samp-verdict-box" id="samp-verdict-a" role="img" aria-label="Answer: still counting">
+        <span class="sv-opt sv-no">No</span>
+        <span class="sv-opt sv-yes">Yes</span>
+      </div>
+    </div>
+
+    <!-- Sub-tabs -->
+    <nav class="dash-tabs" role="tablist" id="dash-tabs">
+      <button class="dash-tab" role="tab" data-tab="live"      aria-selected="true">Live Servers</button>
+      <button class="dash-tab" role="tab" data-tab="trends"    aria-selected="false">Trends</button>
+      <button class="dash-tab" role="tab" data-tab="analysis"   aria-selected="false">Server Analysis</button>
+      <button class="dash-tab" role="tab" data-tab="breakdown" aria-selected="false">Breakdown</button>
+      <button class="dash-tab" role="tab" data-tab="geography"  aria-selected="false">Geography</button>
+      <button class="dash-tab" role="tab" data-tab="othergames" aria-selected="false">Benchmarking</button>
+      <button class="dash-tab" role="tab" data-tab="sources"    aria-selected="false">Sources</button>
+      <button class="dash-tab" role="tab" data-tab="embed"      aria-selected="false">Embed</button>
+    </nav>
+
+    <div id="dash-panels"></div>
+  </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Garage — every public Mac-Andreas repo (site/repos.js) ===== -->
+  <section id="garage">
+    <div class="section-head">
+      <h2>The <span class="accent">Garage</span></h2>
+      <span class="meta" id="garage-meta">All repositories · github.com/Mac-Andreas</span>
+    </div>
+    <div id="repos-grid">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  </section>
+
+  <!-- ===== Privacy ===== -->
+  <section id="privacy">
+    <div class="section-head">
+      <h2>Privacy <span class="accent">Policy</span></h2>
+      <span class="meta">No tracking here · No accounts</span>
+    </div>
+
+    <div class="legal-grid">
+      <article class="legal-card">
+        <div class="legal-card-num">01</div>
+        <div class="legal-card-tag">No tracking here</div>
+        <h2>We don't track you.</h2>
+        <p>This site itself collects no analytics, sets no tracking cookies, and has no accounts or logins. Nothing about your visit is sent anywhere we control, and there is no database of visitors.</p>
+      </article>
+
+      <article class="legal-card">
+        <div class="legal-card-num">02</div>
+        <div class="legal-card-tag">Dashboard data</div>
+        <h2>Public server data only.</h2>
+        <p>The dashboard reads the public open.mp server list (<code>api.open.mp</code>) and geolocates server IPs via geojs.io — both in your browser. It's about game servers, not you. Nothing about your visit is stored.</p>
+      </article>
+
+      <article class="legal-card">
+        <div class="legal-card-num">03</div>
+        <div class="legal-card-tag">Third parties</div>
+        <h2>What your browser fetches.</h2>
+        <p>Pages pull a few public APIs directly (GitHub for repos/releases, open.mp for servers, geojs.io for map locations) and assets from jsDelivr/CARTO CDNs. Those providers may log requests at the network layer; Mac-Andreas neither receives nor correlates that data.</p>
+      </article>
+
+      <article class="legal-card">
+        <div class="legal-card-num">04</div>
+        <div class="legal-card-tag">Analytics data</div>
+        <h2>Anonymous totals, by choice.</h2>
+        <p><a href="#analytics-app">Analytics</a> shows totals sent by MacAndreas users who chose <strong>Share</strong> when the app asked (it asks once; App Settings turns it off), and the open.mp tools' anonymous stats. Each sharing Mac is also listed on its own under a short code (MA- and six letters or digits) made one way from its install id: its chip, the number of CPU cores (performance and efficiency) and GPU cores, unified memory, macOS, MacAndreas build, frame rates and Recompile times, never the install id itself, its mods or single events. The app shows a Mac its own code (App Settings → Privacy). They're copied hourly into this site's own files, so this page reads nothing from the stats database. What the app sends: <a href="https://github.com/Mac-Andreas/app/blob/main/PRIVACY.md" target="_blank" rel="noopener">PRIVACY.md</a>.</p>
+      </article>
+
+      <article class="legal-card">
+        <div class="legal-card-num">05</div>
+        <div class="legal-card-tag">Hosting</div>
+        <h2>Static on GitHub Pages.</h2>
+        <p>The whole site is static files on GitHub Pages — no server-side code, no logins, no database we control. GitHub may log basic request metadata per its own privacy policy.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ===== Legal ===== -->
+  <section id="legal">
+    <div class="section-head">
+      <h2>Legal <span class="accent">Disclaimer</span></h2>
+    </div>
+
+    <p class="legal-intro">
+      Plain-English version of the legal posture. Source repos each carry their own LICENSE — those govern code reuse. Below covers the site, the brand, and the relationship to existing IP holders.
+    </p>
+
+    <div class="legal-grid">
+      <article class="legal-card">
+        <div class="legal-card-num">01</div>
+        <div class="legal-card-tag">Affiliation</div>
+        <h2>Independent community project.</h2>
+        <p><strong>Not affiliated with</strong> the SA-MP team or the open.mp project maintainers. Product names and brands belong to their owners.</p>
+      </article>
+
+      <article class="legal-card">
+        <div class="legal-card-num">02</div>
+        <div class="legal-card-tag">Warranty</div>
+        <h2>Provided "as is".</h2>
+        <p>Software ships <strong>without warranty</strong>, express or implied. Authors are not liable for damages from use. Per-repo licences (MIT, GPL, etc.) extend this for code reuse — read the LICENSE in each repository.</p>
+      </article>
+
+      <article class="legal-card">
+        <div class="legal-card-num">03</div>
+        <div class="legal-card-tag">Tools</div>
+        <h2>Use your own copy.</h2>
+        <p>The tools in the <a href="#garage">garage</a> assume a <strong>legally-owned copy</strong> of the game they're for. Every third-party tool referenced (SA-MP, open.mp, downgrade tools) is linked to its official source. No game files, assets, or copyrighted code are hosted or redistributed here.</p>
+      </article>
+
+      <article class="legal-card">
+        <div class="legal-card-num">04</div>
+        <div class="legal-card-tag">Hosting</div>
+        <h2>Open web stack.</h2>
+        <p>Static site on <strong>GitHub Pages</strong>; live data from public APIs (<strong>open.mp</strong>, <strong>GitHub</strong>, <strong>geojs.io</strong>). Each has its own privacy practices and may log request metadata at the network layer. Mac-Andreas does not sell, share, or correlate that data.</p>
+      </article>
+
+      <article class="legal-card legal-card-cta">
+        <div class="legal-card-num">05</div>
+        <div class="legal-card-tag">Contact</div>
+        <h2>Takedowns &amp; concerns.</h2>
+        <p>Trademark, copyright, or other legal concerns: open an issue or start a discussion. <strong>Good-faith takedown requests will be honoured.</strong></p>
+        <div class="legal-card-actions">
+          <a class="dl-btn" href="https://github.com/Mac-Andreas" target="_blank" rel="noopener">
+            <svg class="dl-btn-ico" aria-hidden="true"><use href="#ico-garage"/></svg>
+            <span class="dl-btn-text"><strong>Open an issue</strong><small>github.com/Mac-Andreas</small></span>
+          </a>
+          <a class="dl-btn dl-btn-ghost" href="https://github.com/Mac-Andreas/open.mp-Qawno-Silicon/discussions" target="_blank" rel="noopener">
+            <svg class="dl-btn-ico" aria-hidden="true"><use href="#ico-discussions"/></svg>
+            <span class="dl-btn-text"><strong>Discussions</strong><small>Community Q&amp;A</small></span>
+          </a>
+        </div>
+      </article>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <p class="footer-links">
+    <a href="#privacy"><svg class="foot-ico" aria-hidden="true"><use href="#ico-privacy"/></svg>Privacy</a>
+    <a href="#legal"><svg class="foot-ico" aria-hidden="true"><use href="#ico-legal"/></svg>Legal</a>
+    <a href="https://github.com/Mac-Andreas" target="_blank" rel="noopener"><svg class="foot-ico" aria-hidden="true"><use href="#ico-garage"/></svg>GitHub</a>
+  </p>
+</footer>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
+<script src="site/chart-kit.js?v=202612182200" defer></script>
+<script src="site/servers.js?v=202612182200" defer></script>
+<script src="site/repos.js?v=202612182200" defer></script>
+<script src="site/benchmarks.js?v=202612182200" defer></script>
+<script src="site/analytics.js?v=202612182200" defer></script>
+<script src="site/section-nav.js?v=202612182200" defer></script>
+</body>
+</html>

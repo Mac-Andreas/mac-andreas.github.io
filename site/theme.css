@@ -1,0 +1,386 @@
+/* ============================================================
+   Mac-Andreas · the editorial look (17 Dec 2026), over styles.css:
+   flat page, hairline rules, square corners, a grotesque for headings,
+   a monospace for labels and buttons, numbered sections. The game's
+   colours stay: asphalt, desert paper, ember orange, money green.
+   ============================================================ */
+:root {
+  --bg:       #111310;                 /* asphalt */
+  --bg-2:     #151813;
+  --panel:    transparent;
+  --panel-2:  rgba(237,227,200,0.04);
+  --ink:      #EDE3C8;                 /* desert paper */
+  --ink-strong: #FFF8E6;
+  --text:     #EDE3C8;
+  --muted:    rgba(237,227,200,0.62);
+  --faint:    rgba(237,227,200,0.38);
+  --line:     rgba(237,227,200,0.15);
+  --border:   rgba(237,227,200,0.15);
+  --border-2: rgba(237,227,200,0.32);
+  --accent:   #E8721C;                 /* ember */
+  --ember:    #E8721C;
+  --green:    #8FAA48;                 /* money green */
+  --font-display: "Archivo", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+/* One palette, dark: the charts are drawn for it. */
+:root { color-scheme: dark; }
+
+/* The page: flat, no grain, no glows. */
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg) !important;
+  color: var(--text);
+  font: 15px/1.6 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+body::before { display: none !important; }
+*, *::before, *::after { border-radius: 0 !important; box-shadow: none !important; }
+.dot, .live-dot, .dash-spinner, .ck-slider::-webkit-slider-thumb, .leaflet-marker-icon { border-radius: 50% !important; }
+::selection { background: var(--accent); color: #111310; }
+a { color: inherit; }
+
+/* Type: a grotesque for headings, tight; monospace capitals for labels. */
+h1, h2, h3, h4, .kpi-value, .home-stat strong, .live-word, .trend-title, .d-title, .legal-card-num {
+  font-family: var(--font-display) !important;
+  font-style: normal !important;
+  font-weight: 500 !important;
+  text-transform: none !important;
+  letter-spacing: -0.03em !important;
+  text-shadow: none !important;
+  -webkit-text-stroke: 0 !important;
+  transform: none !important;
+  color: var(--ink-strong);
+}
+h2 { font-size: clamp(28px, 4vw, 44px) !important; line-height: 1.04 !important; }
+h3 { font-size: 22px !important; line-height: 1.15 !important; }
+.accent { color: var(--accent) !important; }
+.eyebrow, .badge, .meta, .home-tag, .home-cta, .site-nav-link, .tab, .dash-tab, .an-tab, .seg, .btn-range, .chip-tag, .tag,
+.kpi-label, .home-stat small, .hc-chip, .ck-chip, .ck-btn, .dl-btn, .legal-card-tag, .legal-card-cta, .live-pill, .live-sub,
+.footer-links a, th, .pane-head, .d-cat, .back {
+  font-family: var(--font-mono) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  font-style: normal !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.12em !important;
+}
+p, .home-summary, .section-intro, .page-tagline, .legal-intro { color: var(--muted); font-size: 16px; line-height: 1.6; }
+
+/* No banner: the page opens on the bar, then a plain statement. */
+.hero, .stencil { display: none !important; }
+.intro { padding: 72px 0 44px; max-width: 880px; }
+.intro h1 {
+  font-size: clamp(34px, 5.4vw, 64px) !important; line-height: 1.04 !important; letter-spacing: -0.04em !important;
+  color: var(--ink-strong) !important; margin: 0 0 22px !important; text-wrap: balance;
+}
+.intro p { max-width: 62ch; margin: 0; }
+#home { padding-top: 0 !important; }
+
+/* Nav: one sticky bar across the page, a hairline under it. */
+.site-nav, .site-nav-sticky {
+  position: sticky !important; top: 0 !important; z-index: 50 !important;
+  max-width: none !important; width: 100% !important; margin: 0 !important; padding: 0 24px !important;
+  display: flex !important; justify-content: space-between !important; align-items: center !important; gap: 0 !important;
+  background: color-mix(in srgb, var(--bg) 94%, transparent) !important;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border: 0 !important; border-bottom: 1px solid var(--line) !important;
+}
+.site-nav-link {
+  padding: 16px 18px !important; color: var(--muted) !important; background: none !important;
+  border: 0 !important; border-bottom: 2px solid transparent !important; margin-bottom: -1px;
+}
+.site-nav-link:hover { color: var(--ink-strong) !important; }
+.site-nav-link.active, .site-nav-link[aria-current] { color: var(--ink-strong) !important; background: none !important; border-bottom-color: var(--accent) !important; }
+.nav-ico { display: none !important; }
+.site-brand { font: 600 17px/1 var(--font-head, Archivo, sans-serif); letter-spacing: -0.02em; color: var(--ink-strong) !important; text-decoration: none; padding: 16px 0; white-space: nowrap; }
+.site-nav-links { display: flex; }
+/* Headings in one colour: no word picked out. */
+h1 .accent, h2 .accent, h3 .accent, h4 .accent, [class*="title"] .accent { color: inherit !important; }
+.an-pane { padding: 20px !important; }
+
+/* Sections: numbered, ruled. */
+main { max-width: 1160px !important; margin: 0 auto !important; padding: 0 24px 96px !important; counter-reset: sec; }
+main > section { padding-top: 56px; }
+main > section:not(#home) { counter-increment: sec; }
+.section-head {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+  border: 0 !important; border-bottom: 1px solid var(--line) !important; padding: 0 0 18px !important; margin-bottom: 28px !important;
+  background: none !important;
+}
+.section-head .meta { color: var(--faint) !important; }
+
+/* Cards and panels: outlines on the page, no fills. */
+.home-card, .repo-card, .kpi-card, .stat-card, .legal-card, .discussion-card, .sidebar-card, .chart-panel, .chart-block,
+.dash-panel, .an-pane, .an-side, .app-hero-card, .bench-callout, .live-banner, .data-table-wrap, .ck-panel, .ck-pop,
+.dl-menu, .samp-verdict-box, .geo-map-wrap, .embed-preview-frame, .tab-panel {
+  background: transparent !important;
+  background-image: none !important;
+  border: 1px solid var(--line) !important;
+}
+.home-card, .repo-card, .legal-card, .discussion-card { padding: 24px !important; transition: border-color 150ms, background 150ms; }
+.home-card:hover, .repo-card:hover, .legal-card:hover, .discussion-card:hover {
+  border-color: var(--border-2) !important; background: var(--panel-2) !important; transform: none !important;
+}
+.home-card::before, .home-card::after, .repo-card::before, .kpi-card::before { display: none !important; }
+.home-grid, .legal-grid { gap: 0 !important; }
+.home-grid > * + *, .legal-grid > * + * { margin-left: -1px; }
+.home-tag, .badge, .chip-tag, .tag, .hc-chip, .legal-card-tag, .live-pill {
+  background: none !important; border: 1px solid var(--line) !important; color: var(--muted) !important; padding: 5px 8px !important;
+}
+.home-stat { border-top: 1px solid var(--line) !important; padding-top: 16px !important; margin-top: 20px !important; }
+.home-stat strong, .kpi-value { font-size: 40px !important; color: var(--ink-strong) !important; letter-spacing: -0.04em !important; }
+.home-card-garage .home-stat strong { color: var(--ink-strong) !important; }
+.home-card-dash .home-stat strong { color: var(--green) !important; }
+.home-card-disc .home-stat strong { color: var(--accent) !important; }
+.home-cta, .legal-card-cta { color: var(--ink-strong) !important; border-top: 1px solid var(--line) !important; }
+.home-card:hover .home-cta { color: var(--accent) !important; }
+
+/* Buttons: solid, inverted, square; tabs and filters: outlined. */
+.dl-btn, .legal-card-actions a, button.primary {
+  background: var(--ink-strong) !important; color: var(--bg) !important; border: 1px solid var(--ink-strong) !important;
+  padding: 0 18px !important; min-height: 40px; display: inline-flex; align-items: center; gap: 8px; transition: opacity 150ms;
+}
+.dl-btn:hover, .legal-card-actions a:hover { opacity: 0.8; }
+.ck-btn { background: none !important; color: var(--muted) !important; border: 1px solid var(--line) !important; }
+.ck-btn:hover { color: var(--ink-strong) !important; border-color: var(--border-2) !important; }
+.dl-btn-ghost, .ck-reset { background: none !important; color: var(--ink-strong) !important; border: 1px solid var(--border-2) !important; }
+.tab, .dash-tab, .an-tab, .seg, .btn-range, .ck-chip, .sv-opt {
+  background: none !important; color: var(--muted) !important; border: 1px solid var(--line) !important; padding: 9px 12px !important;
+}
+.tab.active, .dash-tab.active, .an-tab.active, .seg.active, .btn-range.active, .sv-opt.active {
+  background: var(--ink-strong) !important; color: var(--bg) !important; border-color: var(--ink-strong) !important;
+}
+.dash-input, .dash-select, input, select {
+  background: transparent !important; color: var(--text) !important; border: 1px solid var(--line) !important; font-family: var(--font-body);
+}
+
+/* Tables. */
+.data-table th, .events-table th { background: none !important; color: var(--faint) !important; border-bottom: 1px solid var(--line) !important; }
+.data-table td, .events-table td { border-bottom: 1px solid var(--line) !important; background: none !important; }
+.data-table tr:hover td { background: var(--panel-2) !important; }
+.mac-code, code { font-family: var(--font-mono) !important; }
+
+/* Footer: a rule and small capitals. */
+footer { border-top: 1px solid var(--line) !important; background: none !important; padding: 28px 24px 48px !important; }
+.footer-links a { color: var(--muted) !important; }
+.footer-links a:hover { color: var(--ink-strong) !important; }
+
+@media (max-width: 760px) {
+  .home-grid > * + *, .legal-grid > * + * { margin-left: 0; margin-top: -1px; }
+  .site-nav, .site-nav-sticky { overflow-x: auto; gap: 16px !important; }
+  .site-nav-link { padding: 16px 10px !important; }
+  .intro { padding: 44px 0 30px; }
+}
+
+/* Chart titles in one colour; a section reached by its link clears the bar. */
+.trend-title, .trend-title .dim { color: var(--ink-strong) !important; }
+main > section { scroll-margin-top: 72px; }
+
+
+/* ---- The inner pages ---------------------------------------------------- */
+/* One box deep: a pane, a list or a grid draws its own rules; what sits
+   inside it has none of its own. */
+
+/* Analytics: the three panes as a plain list at the left, the chosen one
+   marked by a rule; the pane itself has no box. */
+.an-side { border: 0 !important; background: none !important; padding: 0 !important; gap: 0 !important; border-top: 1px solid var(--line) !important; }
+.an-tab {
+  border: 0 !important; border-bottom: 1px solid var(--line) !important; border-left: 2px solid transparent !important;
+  background: none !important; padding: 16px 14px !important; text-align: left;
+}
+.an-tab[aria-selected="true"] { border-left-color: var(--accent) !important; background: var(--panel-2) !important; }
+.an-tab strong { font: 500 15px/1.3 var(--font-display) !important; letter-spacing: -0.01em !important; text-transform: none !important; color: var(--ink-strong); }
+.an-tab small { font: 400 13px/1.4 var(--font-body) !important; letter-spacing: 0 !important; text-transform: none !important; }
+.an-tab .an-ico { display: none !important; }
+.an-pane { border: 0 !important; background: none !important; padding: 0 !important; }
+.dash-panel { border: 0 !important; background: none !important; padding: 0 !important; }
+.dash-tabs { border-bottom: 1px solid var(--line) !important; gap: 0 !important; margin-bottom: 24px !important; }
+.dash-tab, .tab {
+  border: 0 !important; border-bottom: 2px solid transparent !important; background: none !important;
+  padding: 12px 14px !important; margin-bottom: -1px; color: var(--muted) !important;
+}
+.dash-tab[aria-selected="true"], .dash-tab.active, .tab.active { color: var(--ink-strong) !important; border-bottom-color: var(--accent) !important; }
+
+/* Figures: a row of cells sharing their rules, no coloured edge. */
+.kpi-row { gap: 0 !important; border: 1px solid var(--line); border-right: 0; border-bottom: 0; margin-bottom: 28px !important; }
+.kpi-card { border: 0 !important; border-right: 1px solid var(--line) !important; border-bottom: 1px solid var(--line) !important; background: none !important; padding: 18px 18px 20px !important; }
+.kpi-card::before { display: none !important; }
+.kpi-label { font-size: 10px !important; margin-bottom: 12px !important; }
+.kpi-value { font-size: 34px !important; }
+
+/* Charts: a title in plain words over the drawing, which sits on the page. */
+.chart-grid { gap: 0 !important; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.chart-grid > .chart-panel, .chart-grid > * { margin: 0 !important; }
+.chart-panel { border: 0 !important; border-right: 1px solid var(--line) !important; border-bottom: 1px solid var(--line) !important; background: none !important; padding: 22px !important; }
+.chart-panel:not(.chart-grid > *) { border: 1px solid var(--line) !important; margin-bottom: 24px !important; }
+.chart-panel h3, .chart-block h2, .trend-title, .chart-panel h3 .dim {
+  font: 500 18px/1.25 var(--font-display) !important; letter-spacing: -0.02em !important; text-transform: none !important;
+  font-style: normal !important; color: var(--ink-strong) !important;
+}
+.canvas-wrap, .canvas-wrap canvas { background: none !important; }
+
+/* The verdict line: said plainly. */
+.samp-verdict { border: 1px solid var(--line) !important; border-left: 2px solid var(--green) !important; background: none !important; box-shadow: none !important; padding: 18px 20px !important; }
+.samp-verdict-q { font: 500 20px/1.2 var(--font-display) !important; letter-spacing: -0.02em !important; text-transform: none !important; font-style: normal !important; color: var(--ink-strong) !important; }
+.samp-verdict-box, .sv-opt { box-shadow: none !important; font: 600 12px/1 var(--font-mono) !important; font-style: normal !important; letter-spacing: 0.1em !important; }
+
+/* Garage: the repositories as a grid of cells, each as tall as its words. */
+#repos-grid { gap: 0 !important; padding: 0 1px 1px 0; }
+.repo-card { min-height: 0 !important; margin: 0 -1px -1px 0 !important; padding: 22px 24px !important; }
+.repo-card h3 { font-size: 19px !important; margin-bottom: 8px !important; }
+.repo-card .stat-row { margin-top: 18px !important; }
+.repo-card .stat-row .lang, .repo-card .stat-row .star { color: var(--muted) !important; }
+.repo-card .repo-tag { border: 1px solid var(--line) !important; color: var(--muted) !important; background: none !important; }
+
+/* Privacy and Legal: text in columns, no big numerals, no coloured tops. */
+.legal-card-num { display: none !important; }
+.legal-card { margin: 0 -1px -1px 0 !important; border-top: 1px solid var(--line) !important; padding: 26px 24px 28px !important; }
+.legal-card::before { display: none !important; }
+.legal-card h2 { font-size: 22px !important; line-height: 1.2 !important; margin: 14px 0 12px !important; }
+.legal-card p { font: 400 15px/1.6 var(--font-body) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--muted) !important; }
+.legal-intro { border: 0 !important; border-left: 2px solid var(--accent) !important; background: none !important; padding: 2px 0 2px 18px !important; margin-bottom: 32px !important; max-width: 68ch; }
+.dl-btn-text strong { font: 600 12px/1.2 var(--font-mono) !important; font-style: normal !important; letter-spacing: 0.1em !important; color: var(--bg) !important; }
+.dl-btn-text small { color: var(--bg) !important; opacity: 0.7; }
+.dl-btn-ghost:not(.legal-card-actions *) .dl-btn-text strong, .dl-btn-ghost:not(.legal-card-actions *) .dl-btn-text small { color: var(--ink-strong) !important; }
+
+/* The mark beside the name (the app's: the M over the A, white on black). */
+.site-brand { display: inline-flex; align-items: center; gap: 9px; }
+.site-brand-mark { width: 24px; height: 24px; border-radius: 6px; display: block; }
+
+
+/* ---- Analytics ---------------------------------------------------------- */
+/* One type scale (13 small, 14 rows, 17 part titles, 28 figures), one rhythm
+   (parts 40 apart, a title 6 over its line, cells 10 by 12). Sentence case:
+   no capitals for labels. Figures in tabular numerals, right-aligned. */
+#analytics { --ax-neutral: #B6AF9A; }
+#analytics .section-head .meta, #analytics .pane-head .meta, #analytics .dash-tab, #analytics .kpi-label, #analytics th,
+#analytics .seg button, #analytics .ck-chip, #analytics .ck-preset, #analytics .btn-range, #analytics .dash-select,
+#analytics .dash-input, #analytics .live-pill, #analytics .sv-opt, #analytics .badge, #analytics .bench-filters label {
+  font-family: var(--font-body) !important; font-size: 13px !important; font-weight: 500 !important;
+  text-transform: none !important; letter-spacing: 0 !important;
+}
+#analytics .section-head .meta, #analytics .pane-head .meta { font-weight: 400 !important; color: var(--faint) !important; }
+#analytics .dash-tab { font-size: 14px !important; white-space: nowrap; }
+#analytics .dash-tabs { overflow-x: auto; scrollbar-width: none; }
+#analytics .dash-tabs::-webkit-scrollbar { display: none; }
+#analytics .kpi-label { color: var(--muted) !important; margin-bottom: 8px !important; }
+#analytics .kpi-value, .ax-stats dd, .ax-table, #analytics .data-table { font-variant-numeric: tabular-nums; }
+
+/* Keyboard focus, the same on every control here. */
+#analytics :is(.an-tab, .dash-tab, .seg button, .ax-table th button, .ax-link, .ax-more, .ax-legend button, .ax-scroll,
+  .ck-btn, .ck-chip, .ck-preset, .ck-item, .btn-range, .chart-tip, .dash-select, .dash-input):focus-visible {
+  outline: 2px solid var(--accent) !important; outline-offset: 2px;
+}
+
+.ax-note { font: 400 13px/1.55 var(--font-body) !important; color: var(--muted); margin: 0 0 20px; max-width: 76ch; }
+.ax-note a { color: var(--ink-strong); }
+.ax-note strong { color: var(--text); font-weight: 600; }
+.ax-key { margin-top: -20px; }
+.ax-empty { font: 400 14px/1.55 var(--font-body) !important; color: var(--muted); margin: 0 0 20px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); max-width: none; }
+
+/* A row of plain numbers: cells sharing their rules. */
+.ax-stats { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); margin: 0 0 40px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.ax-stats[data-n="6"] { --cols: 6; } .ax-stats[data-n="5"] { --cols: 5; } .ax-stats[data-n="3"] { --cols: 3; }
+.ax-stats > div { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px 16px 18px; min-width: 0; }
+.ax-stats dt { font: 500 13px/1.3 var(--font-body); color: var(--muted); margin: 0 0 10px; }
+.ax-stats dd { font: 500 28px/1.1 var(--font-display); letter-spacing: -0.03em; color: var(--ink-strong); margin: 0; white-space: nowrap; }
+.ax-stats p { font: 400 13px/1.4 var(--font-body); color: var(--faint); margin: 8px 0 0; }
+@media (max-width: 1100px) { .ax-stats[data-n="6"], .ax-stats[data-n="5"] { --cols: 3; } }
+@media (max-width: 640px) { .ax-stats, .ax-stats[data-n] { --cols: 2; } .ax-stats dd { font-size: 24px; } }
+
+/* A part: a plain title, one line under it, then its table or drawing. */
+.ax-sec { margin: 0 0 40px; min-width: 0; }
+.ax-sec > h4, .ax-group, .ax-picked > h4 { font: 500 17px/1.25 var(--font-display) !important; letter-spacing: -0.02em !important; color: var(--ink-strong); margin: 0 0 6px; }
+.ax-sec > h4 + .ax-tw, .ax-sec > h4 + .ax-empty, .ax-sec > h4 + .ax-chart { margin-top: 12px; }
+.ax-sec > .ax-note { margin-bottom: 12px; }
+.ax-group { font-size: 20px !important; margin-top: 8px; }
+.ax-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+@media (max-width: 900px) { .ax-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Tables: hairlines between rows, no box; wider than the page, they scroll
+   sideways inside their own frame. */
+.ax-scroll { overflow-x: auto; border-top: 1px solid var(--line); }
+.ax-table { width: 100%; border-collapse: collapse; font: 400 14px/1.4 var(--font-body); }
+.ax-table th, .ax-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; vertical-align: middle; }
+.ax-table th:first-child, .ax-table td:first-child { padding-left: 0; }
+.ax-table th:last-child, .ax-table td:last-child { padding-right: 0; }
+.ax-table th { color: var(--muted); font-weight: 500; }
+.ax-table td { color: var(--text); }
+.ax-table .num { text-align: right; }
+.ax-table th button { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; }
+.ax-table th button:hover { color: var(--ink-strong); }
+.ax-table th[aria-sort] { color: var(--ink-strong); }
+.ax-table th[aria-sort="descending"] button::after { content: " \2193"; }
+.ax-table th[aria-sort="ascending"] button::after { content: " \2191"; }
+.ax-table tbody tr:hover td { background: var(--panel-2); }
+.ax-table tr.is-selected td { background: var(--panel-2); color: var(--ink-strong); }
+.ax-dash { color: var(--faint); }
+.ax-code, #analytics .mac-code { font: 400 13px/1.4 var(--font-mono) !important; letter-spacing: 0 !important; color: var(--text) !important; }
+.ax-barcell { width: 28%; min-width: 72px; }
+.ax-bar { display: block; height: 6px; background: var(--line); }
+.ax-bar i { display: block; height: 100%; background: var(--ax-neutral); }
+.ax-link { appearance: none; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--border-2); text-underline-offset: 3px; }
+.ax-link:hover, .ax-link[aria-pressed="true"] { color: var(--ink-strong) !important; text-decoration-color: var(--accent); }
+.ax-more { appearance: none; background: none; border: 0; padding: 10px 0 0; cursor: pointer; font: 500 13px/1.4 var(--font-body); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.ax-more:hover { color: var(--ink-strong); }
+@media (max-width: 640px) { .ax-table th, .ax-table td { padding: 9px 10px; } }
+
+/* A Mac picked: its every figure, as a list. */
+.ax-picked { border-top: 1px solid var(--line); padding: 16px 0 4px; margin: 0 0 20px; }
+.ax-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 24px; margin: 10px 0 16px; }
+.ax-facts dt { font: 400 13px/1.3 var(--font-body); color: var(--muted); margin: 0 0 2px; }
+.ax-facts dd { font: 400 14px/1.4 var(--font-body); color: var(--ink-strong); margin: 0; font-variant-numeric: tabular-nums; }
+
+/* Filters: a word, then its choices; the chosen one underlined. */
+.ax-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin: 0 0 24px; }
+.ax-field { display: inline-flex; align-items: center; gap: 10px; font: 400 13px/1.3 var(--font-body); color: var(--muted); }
+.ax-find { margin-left: auto; }
+#analytics .seg { display: inline-flex; padding: 0 !important; border: 0 !important; gap: 14px; overflow: visible; }
+#analytics .seg button { background: none !important; border: 0 !important; border-bottom: 2px solid transparent !important; padding: 6px 0 !important; color: var(--muted) !important; }
+#analytics .seg button:hover { color: var(--ink-strong) !important; }
+#analytics .seg button[aria-pressed="true"] { color: var(--ink-strong) !important; border-bottom-color: var(--accent) !important; font-weight: 500 !important; }
+#analytics .dash-select, #analytics .dash-input { color: var(--text) !important; padding: 7px 10px; min-height: 34px; }
+#analytics .ax-find .dash-input { width: 132px; min-width: 0; font-family: var(--font-mono) !important; }
+@media (max-width: 640px) { .ax-find { margin-left: 0; } }
+
+/* Charts: the drawing on the page's ground, its controls as quiet as the
+   rest. A key is a swatch, the name in the ink, the figure in the second ink. */
+#analytics .ax-chart { margin: 0 0 16px !important; padding: 18px !important; }
+.ax-legend, #analytics .ck-chips { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 14px; }
+.ax-legend button, #analytics .ck-chip {
+  appearance: none; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  background: none !important; border: 0 !important; padding: 4px 0 !important; color: var(--text) !important;
+  font: 400 13px/1.3 var(--font-body) !important;
+}
+.ax-legend i, #analytics .ck-chip i, #analytics .ck-chk i { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 0 !important; display: inline-block; }
+#analytics .ck-chip b { color: var(--muted) !important; font-weight: 400; font-variant-numeric: tabular-nums; }
+.ax-legend button[aria-pressed="false"], #analytics .ck-chip[aria-pressed="false"] { opacity: 0.5; }
+.ax-legend button[aria-pressed="false"] span, #analytics .ck-chip[aria-pressed="false"] span { text-decoration: line-through; }
+#analytics .ck-chip:hover span, .ax-legend button:hover { color: var(--ink-strong); }
+#analytics .ck-chip-all { color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; }
+#analytics .ck-btn { width: 28px; height: 28px; background: none !important; border: 0 !important; color: var(--faint) !important; }
+#analytics .ck-btn:hover, #analytics .ck-btn[aria-expanded="true"] { color: var(--ink-strong) !important; }
+#analytics .ck-actions { top: 14px; right: 14px; gap: 2px; }
+#analytics .ck-presets { gap: 14px; }
+#analytics .ck-preset, #analytics .btn-range { background: none !important; border: 0 !important; border-bottom: 2px solid transparent !important; padding: 4px 0 !important; color: var(--muted) !important; }
+#analytics .btn-range { padding: 6px 2px !important; margin-right: 12px; }
+#analytics .ck-preset:hover, #analytics .btn-range:hover { color: var(--ink-strong) !important; }
+#analytics .ck-preset.active, #analytics .btn-range.active { color: var(--ink-strong) !important; border-bottom-color: var(--accent) !important; }
+#analytics .ck-range-label { font: 400 13px/1.3 var(--font-body); color: var(--faint); font-variant-numeric: tabular-nums; }
+#analytics .ck-track { background: var(--line); height: 2px; }
+#analytics .ck-menu, #analytics .ck-pop, .chart-tip-bubble { background: #1B1D19 !important; border: 1px solid var(--border-2) !important; }
+#analytics .ck-item:hover, #analytics .ck-item:focus-visible { background: var(--panel-2); color: var(--ink-strong); }
+#analytics .chart-tip { color: var(--faint); transform: none !important; }
+#analytics .chart-tip:hover, #analytics .chart-tip:focus { color: var(--ink-strong); }
+#analytics .badge.omp { color: #8E72D8 !important; border-color: currentColor !important; }
+#analytics .badge.samp { color: var(--ember) !important; border-color: currentColor !important; }
+#analytics .data-table .num { text-align: right; }
+
+/* Less motion asked for: none. (The charts read the same setting.) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  html { scroll-behavior: auto; }
+}
+#analytics .ck-slider input[type="range"] { border: 0 !important; background: none !important; }

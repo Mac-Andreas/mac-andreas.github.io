@@ -114,7 +114,7 @@ main > section:not(#home) { counter-increment: sec; }
 /* Cards and panels: outlines on the page, no fills. */
 .home-card, .repo-card, .kpi-card, .stat-card, .legal-card, .discussion-card, .sidebar-card, .chart-panel, .chart-block,
 .dash-panel, .an-pane, .an-side, .app-hero-card, .bench-callout, .live-banner, .data-table-wrap, .ck-panel, .ck-pop,
-.dl-menu, .samp-verdict-box, .geo-map-wrap, .embed-preview-frame, .tab-panel {
+.dl-menu, .geo-map-wrap, .embed-preview-frame, .tab-panel {
   background: transparent !important;
   background-image: none !important;
   border: 1px solid var(--line) !important;
@@ -146,10 +146,10 @@ main > section:not(#home) { counter-increment: sec; }
 .ck-btn { background: none !important; color: var(--muted) !important; border: 1px solid var(--line) !important; }
 .ck-btn:hover { color: var(--ink-strong) !important; border-color: var(--border-2) !important; }
 .dl-btn-ghost, .ck-reset { background: none !important; color: var(--ink-strong) !important; border: 1px solid var(--border-2) !important; }
-.tab, .dash-tab, .an-tab, .seg, .btn-range, .ck-chip, .sv-opt {
+.tab, .dash-tab, .an-tab, .seg, .btn-range, .ck-chip {
   background: none !important; color: var(--muted) !important; border: 1px solid var(--line) !important; padding: 9px 12px !important;
 }
-.tab.active, .dash-tab.active, .an-tab.active, .seg.active, .btn-range.active, .sv-opt.active {
+.tab.active, .dash-tab.active, .an-tab.active, .seg.active, .btn-range.active {
   background: var(--ink-strong) !important; color: var(--bg) !important; border-color: var(--ink-strong) !important;
 }
 .dash-input, .dash-select, input, select {
@@ -221,11 +221,6 @@ main > section { scroll-margin-top: 72px; }
 }
 .canvas-wrap, .canvas-wrap canvas { background: none !important; }
 
-/* The verdict line: said plainly. */
-.samp-verdict { border: 1px solid var(--line) !important; border-left: 2px solid var(--green) !important; background: none !important; box-shadow: none !important; padding: 18px 20px !important; }
-.samp-verdict-q { font: 500 20px/1.2 var(--font-display) !important; letter-spacing: -0.02em !important; text-transform: none !important; font-style: normal !important; color: var(--ink-strong) !important; }
-.samp-verdict-box, .sv-opt { box-shadow: none !important; font: 600 12px/1 var(--font-mono) !important; font-style: normal !important; letter-spacing: 0.1em !important; }
-
 /* Garage: the repositories as a grid of cells, each as tall as its words. */
 #repos-grid { gap: 0 !important; padding: 0 1px 1px 0; }
 .repo-card { min-height: 0 !important; margin: 0 -1px -1px 0 !important; padding: 22px 24px !important; }
@@ -257,7 +252,7 @@ main > section { scroll-margin-top: 72px; }
 #analytics { --ax-neutral: #B6AF9A; }
 #analytics .section-head .meta, #analytics .pane-head .meta, #analytics .dash-tab, #analytics .kpi-label, #analytics th,
 #analytics .seg button, #analytics .ck-chip, #analytics .ck-preset, #analytics .btn-range, #analytics .dash-select,
-#analytics .dash-input, #analytics .live-pill, #analytics .sv-opt, #analytics .badge, #analytics .bench-filters label {
+#analytics .dash-input, #analytics .live-pill, #analytics .badge, #analytics .bench-filters label {
   font-family: var(--font-body) !important; font-size: 13px !important; font-weight: 500 !important;
   text-transform: none !important; letter-spacing: 0 !important;
 }
@@ -280,20 +275,71 @@ main > section { scroll-margin-top: 72px; }
 .ax-key { margin-top: -20px; }
 .ax-empty { font: 400 14px/1.55 var(--font-body) !important; color: var(--muted); margin: 0 0 20px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); max-width: none; }
 
-/* A row of plain numbers: cells sharing their rules. */
-.ax-stats { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); margin: 0 0 40px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
-.ax-stats[data-n="6"] { --cols: 6; } .ax-stats[data-n="5"] { --cols: 5; } .ax-stats[data-n="3"] { --cols: 3; }
-.ax-stats > div { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px 16px 18px; min-width: 0; }
+/* A row of plain numbers: cells sharing their rules. The number of columns
+   always divides the number of cells (six: 6, 3 + 3 or 2 + 2 + 2), or the
+   last row's cells widen to fill it (five: 3 + 2, seven: 4 + 3), so no cell is
+   left alone on a row and no ruled cell is empty. By the pane's own width. */
+#analytics .dash-panel { container: pane / inline-size; }
+.kpi-row, .ax-stats {
+  display: grid !important; gap: 0 !important; margin: 0 0 40px !important;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)) !important;
+  border: 0 !important; border-top: 1px solid var(--line) !important; border-left: 1px solid var(--line) !important;
+}
+:is(.kpi-row, .ax-stats) > * { min-width: 0; margin: 0 !important; border: 0 !important; border-right: 1px solid var(--line) !important; border-bottom: 1px solid var(--line) !important; }
+:is(.kpi-row, .ax-stats):has(> :nth-child(2)) { --cols: 2; }
+:is(.kpi-row, .ax-stats):has(> :nth-child(3):last-child) { --cols: 3; }
+:is(.kpi-row, .ax-stats):is(:has(> :nth-child(5):last-child), :has(> :nth-child(7):last-child)) > :last-child { grid-column: span 2; }
+@container pane (min-width: 560px) {
+  :is(.kpi-row, .ax-stats):has(> :nth-child(4):last-child), :is(.kpi-row, .ax-stats):has(> :nth-child(8):last-child) { --cols: 4; }
+  :is(.kpi-row, .ax-stats):has(> :nth-child(6):last-child) { --cols: 3; }
+}
+@container pane (min-width: 560px) and (max-width: 799.98px) {
+  :is(.kpi-row, .ax-stats):has(> :nth-child(5):last-child) { --cols: 6; }
+  :is(.kpi-row, .ax-stats):has(> :nth-child(5):last-child) > * { grid-column: span 2; }
+  :is(.kpi-row, .ax-stats):has(> :nth-child(5):last-child) > :nth-child(n+4) { grid-column: span 3; }
+}
+@container pane (min-width: 560px) and (max-width: 1149.98px) {
+  :is(.kpi-row, .ax-stats):has(> :nth-child(7):last-child) { --cols: 12; }
+  :is(.kpi-row, .ax-stats):has(> :nth-child(7):last-child) > * { grid-column: span 3; }
+  :is(.kpi-row, .ax-stats):has(> :nth-child(7):last-child) > :nth-child(n+5) { grid-column: span 4; }
+}
+@container pane (min-width: 800px) {
+  :is(.kpi-row, .ax-stats):has(> :nth-child(5):last-child) { --cols: 5; }
+  :is(.kpi-row, .ax-stats):has(> :nth-child(5):last-child) > :last-child { grid-column: auto; }
+}
+@container pane (min-width: 1150px) {
+  :is(.kpi-row, .ax-stats):has(> :nth-child(6):last-child) { --cols: 6; }
+  :is(.kpi-row, .ax-stats):has(> :nth-child(7):last-child) { --cols: 7; }
+  :is(.kpi-row, .ax-stats):has(> :nth-child(7):last-child) > :last-child { grid-column: auto; }
+  :is(.kpi-row, .ax-stats):has(> :nth-child(8):last-child) { --cols: 8; }
+}
+.ax-stats > div, #analytics .kpi-card { padding: 16px 16px 18px !important; }
 .ax-stats dt { font: 500 13px/1.3 var(--font-body); color: var(--muted); margin: 0 0 10px; }
-.ax-stats dd { font: 500 28px/1.1 var(--font-display); letter-spacing: -0.03em; color: var(--ink-strong); margin: 0; white-space: nowrap; }
-.ax-stats p { font: 400 13px/1.4 var(--font-body); color: var(--faint); margin: 8px 0 0; }
-@media (max-width: 1100px) { .ax-stats[data-n="6"], .ax-stats[data-n="5"] { --cols: 3; } }
-@media (max-width: 640px) { .ax-stats, .ax-stats[data-n] { --cols: 2; } .ax-stats dd { font-size: 24px; } }
+.ax-stats dd, #analytics .kpi-value { font: 500 28px/1.1 var(--font-display) !important; letter-spacing: -0.03em !important; color: var(--ink-strong); margin: 0; white-space: nowrap; }
+.ax-stats p, #analytics .kpi-delta, #analytics .kpi-when, #analytics .kpi-sub { display: block; font: 400 13px/1.4 var(--font-body) !important; letter-spacing: 0 !important; color: var(--faint); margin: 8px 0 0; }
+#analytics .kpi-when { margin-top: 2px; }
+#analytics .kpi-delta .dim { color: var(--faint); }
+#analytics .kpi-delta.up { color: var(--green); } #analytics .kpi-delta.down { color: var(--ember); }
+@container pane (max-width: 559.98px) { .ax-stats dd, #analytics .kpi-value { font-size: 24px !important; } }
+
+/* A heading and the controls that belong to it: one line, the heading at the
+   left, its controls at the right edge, on one baseline; too narrow for both,
+   the controls go under the heading, at the left. */
+.ax-head, #analytics .chart-toolbar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin: 0 0 6px; }
+#analytics .chart-toolbar { margin-bottom: 16px; align-items: center; }
+#analytics .chart-toolbar:has(> .dash-controls > .btn-range), #analytics .chart-toolbar:has(> .embed-options) { align-items: baseline; }
+.ax-head > h4, #analytics .chart-toolbar > h3 { margin: 0 !important; }
+.ax-ctl, #analytics .chart-toolbar > .dash-controls, #analytics .chart-toolbar > .embed-options { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 0; }
+.ax-ctl:empty { display: none; }
+#analytics .chart-toolbar > .dash-controls:has(> .dash-input) { flex: 1 1 320px; max-width: 560px; flex-wrap: nowrap; align-items: center; gap: 8px; }
+#analytics .dash-table-toolbar .dash-input { flex: 1 1 160px; min-width: 0; width: auto; }
+#analytics .btn-range { margin-right: 0 !important; }
+.ax-head .ax-more { padding: 0; }
 
 /* A part: a plain title, one line under it, then its table or drawing. */
 .ax-sec { margin: 0 0 40px; min-width: 0; }
-.ax-sec > h4, .ax-group, .ax-picked > h4 { font: 500 17px/1.25 var(--font-display) !important; letter-spacing: -0.02em !important; color: var(--ink-strong); margin: 0 0 6px; }
-.ax-sec > h4 + .ax-tw, .ax-sec > h4 + .ax-empty, .ax-sec > h4 + .ax-chart { margin-top: 12px; }
+.ax-sec h4, .ax-group, .ax-picked > h4 { font: 500 17px/1.25 var(--font-display) !important; letter-spacing: -0.02em !important; color: var(--ink-strong); margin: 0 0 6px; }
+.ax-head + .ax-tw, .ax-head + .ax-empty, .ax-head + .ax-chart, .ax-head + .ax-legend { margin-top: 12px; }
 .ax-sec > .ax-note { margin-bottom: 12px; }
 .ax-group { font-size: 20px !important; margin-top: 8px; }
 .ax-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }

@@ -49,8 +49,10 @@
   const stats = (items) => `<dl class="ax-stats" data-n="${items.length}">${items.map(([value, label, caption]) =>
     `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd>${caption ? `<p>${esc(caption)}</p>` : ''}</div>`).join('')}</dl>`;
   // A titled part: a plain heading, a line saying what it shows, its body.
-  const section = (title, note, body) =>
-    `<section class="ax-sec"><h4>${esc(title)}</h4>${note ? `<p class="ax-note">${note}</p>` : ''}${body}</section>`;
+  // (its controls, a switch or its table's "Show all", sit on the title's
+  // line, at the right)
+  const section = (title, note, body, controls = '') =>
+    `<section class="ax-sec"><div class="ax-head"><h4>${esc(title)}</h4><div class="ax-ctl">${controls}</div></div>${note ? `<p class="ax-note">${note}</p>` : ''}${body}</section>`;
   const emptyLine = (text) => `<p class="ax-empty">${esc(text)}</p>`;
   const chart = (id, h, label) => `<div class="chart-panel ax-chart"><div class="canvas-wrap" style="height:${h}px"><canvas id="${id}" role="img" aria-label="${esc(label)}"></canvas></div></div>`;
   // A share drawn as a rule (0 to 1).
@@ -74,6 +76,7 @@
       tw.removeAttribute('data-t');
       const { cols, list, opts } = job, tableEl = tw.querySelector('table');
       let key = opts.sortKey ?? null, down = opts.desc ?? true, all = !opts.limit;
+      let more = null;
       const val = (r, k) => { const v = r[k]; return has(v) ? +v : (v == null || v === '' ? null : String(v).toLowerCase()); };
       const draw = () => {
         const sorted = key == null ? [...list] : [...list].sort((a, b) => {
@@ -93,9 +96,12 @@
           return `<th${cls} scope="col"${sort}><button type="button" data-k="${esc(c.k)}"${c.tip ? ` title="${esc(c.tip)}"` : ''}>${esc(c.t)}</button></th>`;
         }).join('')}</tr></thead><tbody>${shown.map(r => `<tr ${opts.rowAttrs ? opts.rowAttrs(r) : ''}>${cols.map((c) =>
           `<td${c.num ? ' class="num"' : c.cls ? ` class="${c.cls}"` : ''}>${c.r ? c.r(r) : esc(r[c.k] ?? '—')}</td>`).join('')}</tr>`).join('')}</tbody>`;
-        let more = tw.querySelector('.ax-more');
         if (opts.limit && list.length > opts.limit) {
-          if (!more) { more = document.createElement('button'); more.type = 'button'; more.className = 'ax-more'; tw.appendChild(more); more.onclick = () => { all = !all; draw(); }; }
+          if (!more) {
+            more = document.createElement('button'); more.type = 'button'; more.className = 'ax-more';
+            (tw.closest('.ax-sec')?.querySelector('.ax-head .ax-ctl') || tw).appendChild(more);
+            more.onclick = () => { all = !all; draw(); };
+          }
           more.textContent = all ? `Show the first ${opts.limit}` : `Show all ${fmt(list.length)}`;
         }
       };
@@ -325,7 +331,7 @@
   const state = { family: 'all', memory: 'all', find: picked, selected: picked || null, fpsBy: 'chip' };
   let app = null;
 
-  const updated = (d) => (d.generated_at ? new Date(d.generated_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+  const updated = (d) => (d.generated_at ? CK().time.stamp(Date.parse(d.generated_at)) : '—');
   const intro = (d) => `<p class="ax-note">Totals from MacAndreas players who chose <strong>Share</strong> when the app asked
       (<a href="https://github.com/Mac-Andreas/app/blob/main/PRIVACY.md" target="_blank" rel="noopener">what it sends</a>),
       over the last ${esc(d.days || 90)} days. Updated ${esc(updated(d))}, checked every hour.</p>`;
@@ -505,13 +511,12 @@
           [fmt(perf.play_hours, 1), 'Hours played', `on ${plural(perf.installs, 'Mac')}`],
         ])}
         ${section('Frames a second by chip', 'Sessions played for a minute or more. Hover a column’s title in the table for what it measures.',
-          `<div class="ax-filters"><span class="ax-field"><span id="ax-f-by">Rows</span>
-            <span class="seg" role="group" aria-labelledby="ax-f-by" data-p="fpsBy">
-              <button type="button" data-v="chip" aria-pressed="${state.fpsBy === 'chip'}">Chip</button>
-              <button type="button" data-v="chip_memory" aria-pressed="${state.fpsBy === 'chip_memory'}">Chip and unified memory</button></span></span></div>
-          ${charted.length ? `${legend('bench-fps-chips', measures)}${chart('bench-fps-chips', Math.max(140, charted.length * (measures.length * 18 + 18) + 64), 'Frames a second by chip')}` : ''}
+          `${charted.length ? `${legend('bench-fps-chips', measures)}${chart('bench-fps-chips', Math.max(140, charted.length * (measures.length * 18 + 18) + 64), 'Frames a second by chip')}` : ''}
           ${table(present(by, [C.chip, C.cpu, C.gpu, ...(state.fpsBy === 'chip_memory' ? [C.mem] : []), C.macs, C.sessions, C.hours, C.avg, C.median, C.p10, C.p1, C.p01, C.min, C.max, C.crash]), by,
-            { sortKey: 'sessions', label: 'Frames a second by chip', empty: 'No sessions have been played yet. Each chip will be listed here with its frame rates.' })}`)}
+            { sortKey: 'sessions', label: 'Frames a second by chip', empty: 'No sessions have been played yet. Each chip will be listed here with its frame rates.' })}`,
+          `<span class="seg" role="group" aria-label="Rows" data-p="fpsBy">
+              <button type="button" data-v="chip" aria-pressed="${state.fpsBy === 'chip'}">Chip</button>
+              <button type="button" data-v="chip_memory" aria-pressed="${state.fpsBy === 'chip_memory'}">Chip and unified memory</button></span>`)}
         ${Array.isArray(perf.by_memory_gb) ? dimTable('by_memory_gb') : ''}
         ${keys.length ? `<h4 class="ax-group">By app build and graphics setting</h4>
           <p class="ax-note">The same sessions, split by the build of the app that made the game and by each setting it was played with. “Not reported” is from builds that did not send that setting yet.</p>` : ''}
@@ -651,7 +656,7 @@
             { k: 'name', t: 'Setting', r: r => `<span class="ax-code">${esc(r.name)}</span>` }, ...count,
           ], rows(L.settings), { sortKey: 'installs', limit: 15, label: 'Settings changed', empty: 'No changed setting has been reported yet.' }))}
         </div>`;
-      if (daily.length > 1) CK().line('bench-daily', { range: 'All', yLabel: 'Count that day', defaults: { curve: 'straight', points: true }, series: [
+      if (daily.length > 1) CK().line('bench-daily', { range: 'All', yLabel: 'Count that day (days in GMT)', defaults: { curve: 'straight', points: true }, series: [
         { key: 'installs', label: 'Macs', color: KP().ember, points: daily.map(r => ({ t: day(r.day), y: r.installs })) },
         { key: 'launches', label: 'Launches', color: KP().sand, points: daily.map(r => ({ t: day(r.day), y: r.launches })) },
       ] });

@@ -79,7 +79,7 @@
   };
   const KIND = {
     line:     { axisTitles: true, curve: 'smooth', stroke: 'solid', width: 2, points: false, fill: false,
-                hoverTime: true, crosshair: true, weekday: false },
+                hoverTime: true, crosshair: true },
     bar:      { axisTitles: false, values: true, orient: 'auto' },
     stacked:  { axisTitles: false, values: true, orient: 'auto' },
     doughnut: { values: true, legend: 'right' },
@@ -112,69 +112,103 @@
   }
   const colorOf = (p, key, fallback) => hex6(p.colors[key], hex6(fallback));
 
-  // ── time helpers ───────────────────────────────────────────────────────────
-  const STEPS = [
-    { u: 'hour', n: 1 }, { u: 'hour', n: 3 }, { u: 'hour', n: 6 }, { u: 'hour', n: 12 },
-    { u: 'day', n: 1 }, { u: 'day', n: 2 }, { u: 'week', n: 1 }, { u: 'week', n: 2 },
-    { u: 'month', n: 1 }, { u: 'month', n: 2 }, { u: 'month', n: 3 }, { u: 'month', n: 6 },
-    { u: 'year', n: 1 }, { u: 'year', n: 2 }, { u: 'year', n: 5 }, { u: 'year', n: 10 },
-  ];
-  const stepMs = (s) => s.n * ({ hour: HOUR, day: DAY, week: 7 * DAY, month: 30.44 * DAY, year: 365.25 * DAY }[s.u]);
-
-  // Calendar-aligned ticks (local time) for a [min,max] ms window: hours, days,
-  // Mondays, month starts or years — whichever gives ≤ `target` ticks.
-  function timeTicks(min, max, target = 8) {
-    if (!(max > min)) return { unit: 'day', ticks: [min] };
-    const st = STEPS.find(s => (max - min) / stepMs(s) <= target) || STEPS[STEPS.length - 1];
-    const d = new Date(min), ticks = [];
-    const push = () => { const t = +d; if (t >= min && t <= max) ticks.push(t); };
-    if (st.u === 'hour') {
-      d.setMinutes(0, 0, 0); d.setHours(d.getHours() - (d.getHours() % st.n));
-      for (; +d <= max; d.setHours(d.getHours() + st.n)) push();
-    } else if (st.u === 'day' || st.u === 'week') {
-      d.setHours(0, 0, 0, 0);
-      if (st.u === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // back to Monday
-      const days = st.u === 'week' ? 7 * st.n : st.n;
-      for (; +d <= max; d.setDate(d.getDate() + days)) push();
-    } else if (st.u === 'month') {
-      d.setHours(0, 0, 0, 0); d.setDate(1); d.setMonth(d.getMonth() - (d.getMonth() % st.n));
-      for (; +d <= max; d.setMonth(d.getMonth() + st.n)) push();
-    } else {
-      d.setHours(0, 0, 0, 0); d.setMonth(0, 1); d.setFullYear(d.getFullYear() - (d.getFullYear() % st.n));
-      for (; +d <= max; d.setFullYear(d.getFullYear() + st.n)) push();
+  // ── time ───────────────────────────────────────────────────────────────────
+  // Every time the charts show goes through here: one zone (the browser's
+  // unless set), one way of writing a moment, and one rule from the range on
+  // screen to its axis. Points are stored in GMT; only how they are shown
+  // changes with the zone.
+  const Time = (() => {
+    let zone = null;                     // null: the browser's own zone
+    let cache = {};
+    const dtf = (opts) => {
+      const k = JSON.stringify(opts);
+      return cache[k] || (cache[k] = new Intl.DateTimeFormat('en-GB', zone ? { ...opts, timeZone: zone } : opts));
+    };
+    // The wall clock in the zone at a moment.
+    const parts = (ms) => {
+      const o = {};
+      for (const p of dtf({ year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', weekday: 'short', hourCycle: 'h23' }).formatToParts(ms)) o[p.type] = p.value;
+      return { y: +o.year, m: +o.month, d: +o.day, h: +o.hour % 24, min: +o.minute, s: +o.second, wd: o.weekday };
+    };
+    const offset = (ms) => { const p = parts(ms); return Date.UTC(p.y, p.m - 1, p.d, p.h, p.min, p.s) - Math.floor(ms / 1000) * 1000; };
+    // The moment a wall-clock time in the zone falls on (day and month overflow as Date.UTC does).
+    const at = (y, m, d, h = 0) => { const g = Date.UTC(y, m - 1, d, h); return g - offset(g - offset(g)); };
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+    const id = () => zone || (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })() || 'local time';
+    const label = () => { const z = id(); return z === 'UTC' || z === 'Etc/UTC' || z === 'GMT' ? 'GMT' : z; };
+    // "GMT+1", "GMT": the zone's offset at a moment.
+    const offsetName = (ms) => {
+      const min = Math.round(offset(ms) / 60000), a = Math.abs(min);
+      return min ? `GMT${min > 0 ? '+' : '−'}${Math.floor(a / 60)}${a % 60 ? `:${String(a % 60).padStart(2, '0')}` : ''}` : 'GMT';
+    };
+    const hm = (p) => `${String(p.h).padStart(2, '0')}:${String(p.min).padStart(2, '0')}`;
+    // "Wed, 16 Dec 2026 · 18:00 GMT+1" (the hover), "16 Dec 2026" or "16 Dec 2026 18:00" (the summary line).
+    const moment = (ms, withTime = true) => { const p = parts(ms); return `${p.wd}, ${p.d} ${MON[p.m - 1]} ${p.y}${withTime ? ` · ${hm(p)} ${offsetName(ms)}` : ''}`; };
+    const date = (ms, withTime) => { const p = parts(ms); return `${p.d} ${MON[p.m - 1]} ${p.y}${withTime ? ` ${hm(p)}` : ''}`; };
+    const stamp = (ms) => { const p = parts(ms); return `${p.d} ${MON[p.m - 1]} ${p.y}, ${hm(p)} ${offsetName(ms)}`; };
+    // "18 Dec 2026", "12–18 Dec 2026", "19 Nov – 18 Dec 2026", "Dec 2025 – Dec 2026", "2010 – 2026".
+    const span = (a, b) => {
+      const p = parts(a), q = parts(b);
+      if (b - a > 400 * DAY) return p.y === q.y ? String(p.y) : `${p.y} – ${q.y}`;
+      if (p.y !== q.y) return `${MON[p.m - 1]} ${p.y} – ${MON[q.m - 1]} ${q.y}`;
+      if (p.m !== q.m) return `${p.d} ${MON[p.m - 1]} – ${q.d} ${MON[q.m - 1]} ${q.y}`;
+      return p.d === q.d ? `${p.d} ${MON[p.m - 1]} ${p.y}` : `${p.d}–${q.d} ${MON[p.m - 1]} ${p.y}`;
+    };
+    // The axis for the window [min, max] drawn `width` px wide: where the
+    // ticks sit (always on a boundary: an hour, midnight, a Monday, the 1st of
+    // a month), what each says (short, never turned), and the axis title,
+    // which carries what the ticks leave out (the zone, the dates, the year).
+    //   to 36 hours   the hours of the day, 0 to 23
+    //   to 8 days     the weekdays
+    //   to 45 days    the day of the month, weekly, the month where it changes
+    //   to 400 days   the months, the year on each January
+    //   longer        quarters or half-years with their year, then years
+    // Too many to fit: every 2nd, 3rd… boundary instead, never a turned label.
+    function axis(min, max, width = 600) {
+      const len = max - min, ticks = [], text = new Map();
+      const fit = (px) => Math.max(2, Math.floor(width / px));
+      const put = (t, s) => { if (t >= min && t <= max) { ticks.push(t); text.set(t, s); } };
+      const p0 = parts(min);
+      let kind, title = span(min, max);
+      if (!(len > 0)) { kind = 'day'; put(min, `${p0.d} ${MON[p0.m - 1]}`); }
+      else if (len <= 36 * HOUR) {
+        kind = 'hour';
+        const step = [1, 2, 3, 6, 12].find(n => len / (n * HOUR) <= fit(30)) || 12;
+        for (let h = 0, t; (t = at(p0.y, p0.m, p0.d, h)) <= max; h += step) put(t, String(parts(t).h));
+        title = `Hour (${label()}), ${title}`;
+      } else if (len <= 8.5 * DAY) {
+        kind = 'weekday';
+        const step = len / DAY <= fit(40) ? 1 : 2;
+        for (let d = 0, t; (t = at(p0.y, p0.m, p0.d + d)) <= max; d += step) put(t, parts(t).wd);
+      } else if (len <= 45 * DAY) {
+        kind = 'day';
+        const step = len / (7 * DAY) <= fit(52) ? 7 : 14;
+        const monday = p0.d - ((new Date(Date.UTC(p0.y, p0.m - 1, p0.d)).getUTCDay() + 6) % 7);
+        let last = 0;
+        for (let d = monday, t; (t = at(p0.y, p0.m, d)) <= max; d += step) {
+          if (t < min) continue;
+          const q = parts(t);
+          put(t, q.m !== last ? `${q.d} ${MON[q.m - 1]}` : String(q.d)); last = q.m;
+        }
+      } else {
+        const months = len / (30.44 * DAY), long = len > 400 * DAY;
+        kind = long ? 'year' : 'month';
+        const step = (long ? [3, 6, 12, 24, 60, 120, 240] : [1, 2, 3, 6]).find(n => months / n <= fit(long ? 66 : 46)) || (long ? 240 : 6);
+        for (let i = Math.ceil((p0.y * 12 + p0.m - 1) / step) * step, t; (t = at(Math.floor(i / 12), (i % 12) + 1, 1)) <= max; i += step) {
+          const y = Math.floor(i / 12), m = i % 12;
+          put(t, step >= 12 ? String(y) : long || m === 0 ? `${MON[m]} ${y}` : MON[m]);
+        }
+      }
+      if (!ticks.length) put(min, `${p0.d} ${MON[p0.m - 1]}`);
+      return { kind, ticks, title, label: (t) => text.get(t) ?? '' };
     }
-    if (!ticks.length) ticks.push(min);
-    return { unit: st.u, ticks };
-  }
-
-  // Tick text. `weekday` puts the day name on its own line ABOVE the date.
-  function tickLabel(v, unit, weekday) {
-    const d = new Date(v);
-    const wd = d.toLocaleDateString('en-GB', { weekday: 'short' });
-    const dm = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-    if (unit === 'hour') {
-      const main = `${dm} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
-      return weekday ? [wd, main] : main;
-    }
-    if (unit === 'day' || unit === 'week') {
-      const main = `${dm} ${d.getFullYear()}`;
-      return weekday ? [wd, main] : main;
-    }
-    if (unit === 'month') return d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
-    return String(d.getFullYear());
-  }
-
-  function fmtWhen(ms, withTime) {
-    const d = new Date(ms);
-    const date = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-    if (!withTime) return date;
-    return `${date} · ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}`;
-  }
-  const fmtDay = (ms, withTime) => {
-    const d = new Date(ms);
-    const s = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-    return withTime ? `${s} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : s;
-  };
+    return {
+      axis, moment, date, stamp, span, parts, at, label, id, offsetName,
+      get zone() { return zone; },
+      // null: the browser's zone; 'UTC': as recorded; else an IANA name.
+      set(z) { zone = z || null; cache = {}; try { dtf({ year: 'numeric' }); } catch { zone = null; cache = {}; } },
+    };
+  })();
 
   // ── plugins ────────────────────────────────────────────────────────────────
   // Paints the chart background (omitted for transparent exports).
@@ -210,6 +244,19 @@
       ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
     },
   };
+  // A time chart's tooltip stays inside the plot: beside the hovered moment,
+  // on the side that has room (so it never covers the axis labels), and
+  // between the plot's top and bottom.
+  if (typeof Chart !== 'undefined' && Chart.Tooltip && Chart.Tooltip.positioners) {
+    Chart.Tooltip.positioners.ckInside = function (items, pos) {
+      if (!items.length) return false;
+      const a = this.chart.chartArea, x = items[0].element.x;
+      const w = (this._size && this._size.width) || 190, h = (this._size && this._size.height) || 60;
+      const xAlign = x + w + 14 <= a.right ? 'left' : x - w - 14 >= a.left ? 'right' : 'left';
+      const y = Math.max(a.top + h / 2, Math.min(a.bottom - h / 2, pos.y));
+      return { x, y, xAlign, yAlign: 'center' };
+    };
+  }
   const PLUGINS = [bgPlugin, focusPlugin, crossPlugin].concat(DL ? [DL] : []);
 
   // ── config builders ────────────────────────────────────────────────────────
@@ -308,31 +355,32 @@
         segment: { borderDash: (c) => (c.chart.data.datasets[c.datasetIndex]?.data[c.p0DataIndex]?.est ? [5, 4] : undefined) },
       };
     });
-    const tt = timeTicks(minT, maxT);
+    // (the axis: Time.axis, the same for every time chart; its ticks are
+    // placed once the scale knows its width)
+    let ax = Time.axis(minT, maxT, Math.max(120, (rec.canvas.clientWidth || 640) - 70));
     const o = base(th, exp);
-    o.layout = { padding: { top: 6, right: 10, bottom: 2, left: 2 } };
+    o.layout = { padding: { top: 6, right: 18, bottom: 2, left: 2 } };
     o.interaction = { mode: 'index', intersect: false };
     o.plugins.ckCross = { enabled: !!p.crosshair && !exp, color: th.axis };
     o.plugins.tooltip = {
-      ...TOOLTIP, mode: 'index', intersect: false,
+      ...TOOLTIP, mode: 'index', intersect: false, position: 'ckInside',
       filter: (it) => it.parsed.y != null,
       itemSort: tipSorter(p),
       callbacks: {
-        title: (items) => (items.length ? fmtWhen(items[0].parsed.x, p.hoverTime) : ''),
+        title: (items) => (items.length ? Time.moment(items[0].parsed.x, p.hoverTime) : ''),
         label: (it) => ` ${it.dataset.label}: ${fmt(it.parsed.y)}${it.raw && it.raw.est ? ' (est.)' : ''}`,
       },
     };
     o.scales = {
       x: {
         type: 'linear', position: p.xPos, min: minT, max: maxT,
-        afterBuildTicks: (sc) => { sc.ticks = tt.ticks.map(value => ({ value })); },
+        afterBuildTicks: (sc) => { ax = Time.axis(minT, maxT, sc.width); sc.ticks = ax.ticks.map(value => ({ value })); },
         ticks: {
-          display: !!p.xLabels, color: th.axis, font: { size: 10 }, autoSkip: true, autoSkipPadding: 12,
-          maxRotation: p.diagonal ? 45 : 0, minRotation: p.diagonal ? 45 : 0,
-          callback: (v) => tickLabel(v, tt.unit, p.weekday),
+          display: !!p.xLabels, color: th.axis, font: { size: 11 }, autoSkip: false, maxRotation: 0, minRotation: 0,
+          callback: (v) => ax.label(v),
         },
         grid: { display: !!p.gridLines, color: th.grid }, border: { color: th.grid },
-        title: axisTitle(p, th, s.xLabel ?? 'Date'),
+        title: axisTitle(p, th, ax.title),
       },
       y: {
         position: p.yPos, beginAtZero: true,
@@ -698,7 +746,7 @@
         const span = rec.view.maxT - rec.view.minT;
         const short = span < 3 * DAY;
         const len = span < 2 * DAY ? `${Math.max(1, Math.round(span / HOUR))} h` : `${fmt(Math.round(span / DAY))} days`;
-        ui.rlabel.textContent = `${fmtDay(rec.view.minT, short)} → ${fmtDay(rec.view.maxT, short)} · ${len} · ${fmt(hi - lo + 1)} points`;
+        ui.rlabel.textContent = `${Time.date(rec.view.minT, short)} → ${Time.date(rec.view.maxT, short)} · ${len} · ${fmt(hi - lo + 1)} points`;
       } else ui.rlabel.textContent = 'No data yet';
     }
   }
@@ -759,8 +807,7 @@
         + chk('yLabels', 'Y labels')
         + chk('axisTitles', 'Axis titles')
         + chk('gridLines', 'Grid lines')
-        + chk('diagonal', 'Diagonal X labels')
-        + (k === 'line' ? chk('weekday', 'Weekday above date') : ''));
+        + (k === 'line' ? '' : chk('diagonal', 'Diagonal X labels')));
     }
 
     // Colours
@@ -837,8 +884,8 @@
         ? { top: add(pad.top), right: add(pad.right), bottom: add(pad.bottom), left: add(pad.left) }
         : 28 + (+pad || 0) };
       const sub = rec.kind === 'line' && rec.view
-        ? `${fmtDay(rec.view.minT)} – ${fmtDay(rec.view.maxT)}`
-        : `Snapshot · ${fmtDay(Date.now(), true)}`;
+        ? `${Time.date(rec.view.minT)} – ${Time.date(rec.view.maxT)}`
+        : `Snapshot · ${Time.date(Date.now(), true)}`;
       o.plugins.title = { display: true, text: chartTitle(rec), color: th.text, font: { size: 20, weight: '700' }, padding: { top: 0, bottom: 4 } };
       o.plugins.subtitle = { display: true, text: `${sub} · mac-andreas.github.io`, color: th.axis, font: { size: 12 }, padding: { bottom: 14 } };
       const ch = new Chart(cv.getContext('2d'), cfg);
@@ -898,7 +945,9 @@
     stacked: (id, spec) => upsert(id, 'stacked', spec),
     doughnut: (id, spec) => upsert(id, 'doughnut', spec),
     destroy,
-    palette, calm: CALM, tooltip: TOOLTIP,
+    palette, calm: CALM, tooltip: TOOLTIP, time: Time,
+    // Every chart drawn again as it stands (the zone or the theme changed).
+    redrawAll() { for (const id in recs) { try { render(recs[id]); } catch {} } },
     resizeAll() { for (const id in recs) { try { recs[id].chart && recs[id].chart.resize(); } catch {} } },
   };
 })();

@@ -18,10 +18,6 @@
   const OMP_API = 'https://api.open.mp/servers';
   const HISTORY_URL = 'data/server-history.json';
 
-  // SA-MP began its long wind-down in 2018 (Kalcor stepping back; the forums &
-  // wiki later went dark). User chose 2018 as the reference point.
-  const SAMP_FORUMS_CLOSED = '2018-01-01';
-
   // Cache/refresh the live snapshot at most once per hour so we don't hammer
   // api.open.mp on every visit. (The Actions recorder also runs hourly.)
   const POLL_MS = 60 * 60 * 1000;
@@ -86,7 +82,10 @@
 
   // ── state ───────────────────────────────────────────────────────────────
   let _servers = null, _error = null, _activeTab = 'live', _pollTimer = null;
-  let _history = null, _trendRange = 'week', _mapFilter = 'all';
+  // (?trend=day|week|mo|qtr|half|yr|all opens Trends on that range: for a
+  // link to a range, and for pictures of each)
+  const _trendAsked = new URLSearchParams(location.search).get('trend');
+  let _history = null, _trendRange = RANGES.some(r => r.key === _trendAsked) ? _trendAsked : 'week', _mapFilter = 'all';
   let _serverMap = null, _geoLoaded = false;
   const _rendered = new Set();
 
@@ -248,7 +247,7 @@
     // Re-render any tab that overlays the long-term SA history once it loads
     // (trends + the all-platform lines on benchmarking & analysis).
     fetchHistory().then(h => { _history = h; if (['trends', 'othergames', 'analysis'].includes(_activeTab)) renderTab(_activeTab); });
-    updateVerdict(); updateHomeCard();
+    updateHomeCard();
     _geoLoaded = false;
     renderTab(_activeTab);
 
@@ -256,7 +255,7 @@
     _pollTimer = setInterval(async () => {
       try {
         _servers = await fetchServers(); cacheServers(_servers); _error = null;
-        updateVerdict(); updateHomeCard();
+        updateHomeCard();
         if (_activeTab !== 'geography') renderTab(_activeTab);
       } catch (err) { console.warn('[dashboard] poll failed', err); }
     }, POLL_MS);
@@ -291,40 +290,6 @@
       <div class="dash-loading-text">Loading data — please wait…</div>
       <div class="dash-loading-sub">Fetching the live open.mp + SA-MP server list.</div>
     </div>`;
-
-  // ══ verdict ════════════════════════════════════════════════════════════════
-  // Function declaration (hoisted): load() can call updateVerdict() synchronously
-  // during boot when the live snapshot is cached — a `const` arrow here was still
-  // in its temporal dead zone then, which threw and left the verdict on "loading".
-  function daysSince(iso) { return Math.max(0, Math.floor((Date.now() - new Date(iso + 'T00:00:00Z').getTime()) / 86_400_000)); }
-
-  function updateVerdict() {
-    const root = document.getElementById('samp-verdict');
-    const aEl = document.getElementById('samp-verdict-a');
-    const subEl = document.getElementById('samp-verdict-sub');
-    if (!root || !aEl || !subEl) return;
-    // The answer is the rounded No | Yes box on the right: CSS lights the
-    // matching option from data-state (alive → No, dead → Yes; loading/unknown
-    // → both dimmed). aria-label carries the answer for screen readers.
-    const answer = (state, label) => { root.dataset.state = state; aEl.setAttribute('aria-label', `Answer: ${label}`); };
-    if (_error && !_servers) {
-      answer('unknown', 'unknown');
-      subEl.textContent = "Can't tell — the open.mp API is unreachable right now."; return;
-    }
-    if (!_servers) {
-      answer('loading', 'still counting');
-      subEl.textContent = 'Counting live SA-MP players…';
-      return;
-    }
-    // Verdict: >1 SA-MP player online ⇒ NOT dead.
-    const t = totals(_servers);
-    const alive = t.sampPlayers > 1;
-    answer(alive ? 'alive' : 'dead', alive ? 'No' : 'Yes');
-    const days = daysSince(SAMP_FORUMS_CLOSED);
-    subEl.innerHTML = alive
-      ? `<strong>${fmt(t.sampPlayers)}</strong> players across <strong>${fmt(t.sampServers)}</strong> SA-MP servers are online right now — ${fmt(days)} days since SA-MP started winding down.`
-      : `Only ${fmt(t.sampPlayers)} SA-MP players online — ${fmt(days)} days since SA-MP started winding down.`;
-  }
 
   function updateHomeCard() {
     const el = document.getElementById('home-players-count');
@@ -464,11 +429,11 @@
     const pts = _history.filter(p => new Date(p.t).getTime() >= cutoff);
 
     // Charts get the FULL history; the range button sets each chart's date
-    // window (its own slider can then fine-tune it). Weekday above a diagonal
-    // date on the X axis by default — toggle both in each chart's Customize.
+    // window (its own slider can then fine-tune it). The axis follows the
+    // window (ChartKit.time.axis): hours, weekdays, days, months or years.
     if (_history.length >= 2) {
       const T = (p) => Date.parse(p.t);
-      const lineOpts = (yLabel) => ({ xLabel: 'Date', yLabel, range: range.ck, defaults: { weekday: true, diagonal: true } });
+      const lineOpts = (yLabel) => ({ yLabel, range: range.ck });
       lineChart('trend-players', [{ key: 'total', label: 'Total players', color: BLUE, points: _history.map(p => ({ t: T(p), y: p.p, est: !!p.est })) }],
         lineOpts('Players online'));
       lineChart('trend-servers', [{ key: 'total', label: 'Total servers', color: BLUE, points: _history.map(p => ({ t: T(p), y: p.s, est: !!p.est })) }],
@@ -540,15 +505,16 @@
     if (noDelta) {
       return `<div class="kpi-card ${color}"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(to)}</div></div>`;
     }
-    const when = periodLbl ? ` <span class="dim">· ${periodLbl}</span>` : '';
+    // Two lines under the figure: the change and what it is from, then since when.
+    const when = periodLbl ? `<span class="kpi-when">${periodLbl}</span>` : '';
     let deltaHtml;
     if (!from) {
       deltaHtml = to > 0
-        ? `<span class="kpi-delta up">▲ new <span class="dim">from 0${when}</span></span>`
-        : `<span class="kpi-delta dim">no change</span>`;
+        ? `<span class="kpi-delta up">▲ new <span class="dim">from 0</span></span>${when}`
+        : `<span class="kpi-delta dim">no change</span>${when}`;
     } else {
       const delta = ((to - from) / from) * 100, up = delta >= 0;
-      deltaHtml = `<span class="kpi-delta ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)}% <span class="dim">from ${fmt(from)}${when}</span></span>`;
+      deltaHtml = `<span class="kpi-delta ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)}% <span class="dim">from ${fmt(from)}</span></span>${when}`;
     }
     return `<div class="kpi-card ${color}"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(to)}</div>${deltaHtml}</div>`;
   }
@@ -565,16 +531,17 @@
     const dMon = (x) => x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     const mon  = (x) => x.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
     switch (rangeKey) {
-      case 'day':  return 'yesterday';
+      case 'day':  return 'since yesterday';
       case 'week': {
         const end = d, start = new Date(d.getTime() - 6 * 86_400_000);
-        return `last week (${start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}–${dMon(end)})`;
+        const sameMonth = start.getMonth() === end.getMonth();
+        return `since last week (${sameMonth ? start.getDate() : start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}–${dMon(end)})`;
       }
-      case 'mo':   return `last month (${mon(d)})`;
-      case 'qtr':  return `last quarter (${mon(d)})`;
-      case 'half': return `6 months ago (${mon(d)})`;
-      case 'yr':   return `last year (${d.getFullYear()})`;
-      default:     return mon(d);
+      case 'mo':   return `since last month (${mon(d)})`;
+      case 'qtr':  return `since last quarter (${mon(d)})`;
+      case 'half': return `since six months ago (${mon(d)})`;
+      case 'yr':   return `since last year (${d.getFullYear()})`;
+      default:     return `since ${mon(d)}`;
     }
   }
 
@@ -1124,8 +1091,8 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
   }
 
   // ══ TAB: Embed ═══════════════════════════════════════════════════════════════
-  // Lets anyone embed the live dashboard (the region from the "Is SA-MP dead?"
-  // verdict through every tab) on their own site via an <iframe>. The iframe
+  // Lets anyone embed the live dashboard (the pane's heading
+  // and every tab) on their own site via an <iframe>. The iframe
   // loads THIS page with ?embed=dashboard, which strips the site chrome and shows
   // only #dashboard (see the EMBED block at the top + the .embed-mode CSS).
   // The snippet users COPY always points at the canonical public site, so embeds
@@ -1155,14 +1122,15 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
     el.innerHTML = `
       <p class="dash-note">
         Put this <strong>live</strong> dashboard on your own site or forum. The embed shows
-        everything from the <em>“Is SA-MP dead?”</em> verdict down through every tab — live
+        every tab of this pane — live
         open.mp + SA-MP data, refreshed in the visitor’s browser. Pick a height, copy the
         snippet, and paste it into any HTML page.
       </p>
       <div class="chart-panel">
-        <div class="chart-toolbar"><h3>Embed <span class="dim">snippet</span> ${tip('Standard HTML <iframe>. It loads this dashboard in “embed” mode (no site header/footer). Width is responsive; choose a height that fits your layout.')}</h3></div>
+        <div class="chart-toolbar"><h3>Embed <span class="dim">snippet</span> ${tip('Standard HTML <iframe>. It loads this dashboard in “embed” mode (no site header/footer). Width is responsive; choose a height that fits your layout.')}</h3>
         <div class="embed-options" id="embed-size-btns">
           ${Object.entries(heights).map(([k, v], i) => `<button class="btn-range${i === 1 ? ' active' : ''}" data-h="${v}">${k} <span class="dim">${v}px</span></button>`).join('')}
+        </div>
         </div>
         <textarea class="embed-snippet" id="embed-code" readonly spellcheck="false"></textarea>
         <div class="embed-copy-row">

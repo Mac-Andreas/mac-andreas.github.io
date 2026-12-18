@@ -1131,40 +1131,6 @@ footer a:hover { color: var(--sand); text-decoration: underline; }
 }
 @keyframes dash-pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
 
-/* "Is SA-MP dead?" verdict banner — question + detail on the left, the
-   answer as a rounded No | Yes box on the right (matching option lit). */
-.samp-verdict {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap;
-  border: 1px solid var(--border-2); border-left-width: 4px;
-  border-radius: 6px; padding: 16px 20px; margin: 4px 0 22px;
-  background: var(--panel);
-}
-.samp-verdict-body { display: flex; flex-direction: column; gap: 6px; flex: 1 1 320px; min-width: 0; }
-.samp-verdict-box {
-  display: inline-flex; gap: 4px; padding: 4px; flex-shrink: 0;
-  background: var(--bg-2); border: 1px solid var(--border-2); border-radius: 14px;
-}
-.sv-opt {
-  font-family: Impact, Oswald, sans-serif; font-style: italic; text-transform: uppercase;
-  font-size: 22px; line-height: 1; letter-spacing: 1px;
-  padding: 10px 24px; border-radius: 10px; color: var(--muted); opacity: 0.45;
-  transition: background 200ms, color 200ms, opacity 200ms, box-shadow 200ms;
-}
-.samp-verdict[data-state="alive"] .sv-no  { background: var(--good); color: var(--bg); opacity: 1; box-shadow: 0 0 18px rgba(180,216,98,0.35); }
-.samp-verdict[data-state="dead"]  .sv-yes { background: var(--bad);  color: var(--text); opacity: 1; box-shadow: 0 0 18px rgba(201,68,43,0.4); }
-.samp-verdict[data-state="loading"] .sv-opt { animation: verdict-blink 1.1s ease-in-out infinite; }
-@media (max-width: 600px) { .sv-opt { font-size: 18px; padding: 8px 18px; } }
-.samp-verdict[data-state="alive"]   { border-left-color: var(--good); }
-.samp-verdict[data-state="dead"]    { border-left-color: var(--bad); }
-.samp-verdict[data-state="unknown"],
-.samp-verdict[data-state="loading"] { border-left-color: var(--muted); }
-.samp-verdict-q {
-  font-family: Impact, Oswald, sans-serif; font-style: italic;
-  text-transform: uppercase; letter-spacing: 1.5px;
-  font-size: 18px; color: var(--text);
-}
-.samp-verdict-sub { font-size: 13px; color: var(--muted); line-height: 1.5; }
-.samp-verdict-sub strong { color: var(--text); }
 
 /* Sub-tabs */
 .dash-tabs {
@@ -1294,7 +1260,7 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .dash-status { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
 
 /* Embed mode (?embed=dashboard): show ONLY the dashboard section so the region
-   from the "Is SA-MP dead?" verdict down to the last tab can be iframed cleanly,
+   (the pane's heading down to the last tab) can be iframed cleanly,
    with no site hero/nav/footer. */
 body.embed-mode .hero,
 body.embed-mode .site-nav-sticky,
@@ -1448,8 +1414,6 @@ body.embed-mode #dashboard .pane-head { margin-top: 8px; }
 }
 @media (max-width: 600px) { .geo-map-caption { font-size: 12px; } }
 
-/* Loading pulse for the verdict's No | Yes box */
-@keyframes verdict-blink { 0%,100%{opacity:1} 50%{opacity:0.45} }
 
 
 /* ============================================================

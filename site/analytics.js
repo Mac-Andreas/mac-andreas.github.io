@@ -66,3 +66,43 @@
   window.AnalyticsPanes = { show, current: () => current };
   fromHash();
 })();
+
+// "On this page": the parts of the tab on screen, listed under the panes at
+// the left; the one being read is marked as the page scrolls. Written again
+// whenever the tab's content is (a short wait groups the changes).
+(() => {
+  const root = document.getElementById('analytics'), toc = root && root.querySelector('.an-toc');
+  if (!toc) return;
+  let parts = [], soon = 0;
+  const text = (h) => { const c = h.cloneNode(true); c.querySelectorAll('.chart-tip').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+  function list() {
+    const pane = root.querySelector('.an-pane[data-active="true"]');
+    const tab = pane && ([...pane.querySelectorAll('.dash-panel[data-active="true"]')].find(p => p.offsetParent) || pane);
+    parts = tab ? [...tab.querySelectorAll('.ax-sec > .ax-head > h4, .chart-panel > h3, .trend-title')].filter(h => h.offsetParent) : [];
+    const html = parts.length < 3 ? '' : `<p>On this page</p>${parts.map((h, i) => `<button type="button" data-i="${i}">${text(h).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</button>`).join('')}`;
+    if (toc.dataset.html !== html) { toc.dataset.html = html; toc.innerHTML = html; }
+    toc.hidden = !html;
+    mark();
+  }
+  function mark() {
+    if (toc.hidden) return;
+    const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+    let on = end ? parts.length - 1 : 0;
+    if (!end) parts.forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * 0.3) on = i; });
+    toc.querySelectorAll('button').forEach((b, i) => (i === on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  }
+  const go = (el) => scrollTo({ top: el.getBoundingClientRect().top + scrollY - 84, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduce' ? 'auto' : 'smooth' });
+  toc.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && parts[b.dataset.i]) go(parts[b.dataset.i]); });
+  // (a finding's link to its part: #og-games and the like are places on the page, not routes)
+  root.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-jump]'); if (!a) return;
+    e.preventDefault();
+    const to = document.getElementById(a.dataset.jump); if (to) go(to);
+  });
+  addEventListener('scroll', mark, { passive: true });
+  new MutationObserver((all) => {
+    if (all.every(m => toc.contains(m.target) || (m.target.closest && m.target.closest('.chart-panel, .ax-tw')))) return;
+    clearTimeout(soon); soon = setTimeout(list, 120);
+  }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-active', 'hidden'] });
+  list();
+})();

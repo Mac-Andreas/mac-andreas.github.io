@@ -406,7 +406,7 @@ main > section { scroll-margin-top: 72px; }
 .ax-table th { color: var(--muted); font-weight: 500; }
 .ax-table td { color: var(--text); }
 .ax-table .num { text-align: right; }
-.ax-table th button { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; }
+.ax-table th button { text-align: inherit; appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; }
 .ax-table th button:hover { color: var(--ink-strong); }
 .ax-table th[aria-sort] { color: var(--ink-strong); }
 .ax-table th[aria-sort="descending"] button::after { content: " \2193"; }
@@ -419,6 +419,7 @@ main > section { scroll-margin-top: 72px; }
 /* A table in a narrow column gives up its drawn share first, then its air: no figure is cut. */
 .ax-tw { container-type: inline-size; }
 .ax-table th { white-space: normal; vertical-align: bottom; }
+@container (max-width: 1120px) { .ax-mid { display: none; } }
 @container (max-width: 620px) { .ax-barcell { display: none; } }
 @container (max-width: 480px) { .ax-table th, .ax-table td { padding-left: 6px; padding-right: 6px; } .ax-opt { display: none; } }
 .ax-bar { display: block; height: 6px; background: var(--line); }
@@ -670,3 +671,123 @@ html[data-images="hide"] :is(img, picture, video, iframe) { visibility: hidden !
 /* A chart with no key above it leaves room for its two buttons. */
 #analytics .ax-chart.ck-panel:not(:has(.ck-chips:not([hidden]))) { padding-top: 46px !important; }
 #analytics .ax-chart .ck-chips { padding-right: 64px; }
+
+/* ---- Charts: their row of controls, settings and the expanded view ------- */
+/* Over the chart: the presets, what they show, how it is drawn. */
+#analytics .ck-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: 0 0 14px; }
+#analytics .ck-range-label { flex: 1 1 200px; white-space: normal; }
+#analytics .ck-range.ck-narrow .ck-range-label { order: 3; flex-basis: 100%; }
+#analytics .ck-range.ck-narrow .ck-view { margin-left: auto; }
+#analytics .ck-range.ck-narrow .ck-view span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#analytics .ck-range.ck-narrow .ck-presets { gap: 11px; }
+#analytics .ck-view { display: inline-flex; align-items: center; gap: 8px; font: 400 13px/1.3 var(--font-body); color: var(--faint); }
+#analytics :is(.ck-view, .ck-f) select {
+  appearance: none; -webkit-appearance: none; height: 30px; padding: 0 28px 0 10px; border: 1px solid var(--line) !important; background-color: transparent !important; color: var(--text) !important;
+  font: 400 13px/1 var(--font-body); letter-spacing: 0; text-transform: none; cursor: pointer; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%) !important;
+  background-size: 5px 5px !important; background-position: right 14px center, right 9px center !important; background-repeat: no-repeat !important;
+}
+#analytics :is(.ck-view, .ck-f) select:hover { border-color: var(--border-2) !important; }
+#analytics :is(.ck-view, .ck-f) select option { background: var(--raised); color: var(--text); }
+#analytics .ck-way { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font: 400 13px/1.3 var(--font-body); color: var(--faint); }
+#analytics .ck-way i { width: 72px; height: 4px; background: linear-gradient(90deg, var(--rise), var(--ax-neutral), var(--ember)); }
+#analytics { --rise: #86C8FF; }
+:root[data-theme="light"] #analytics { --rise: #2B6CB0; }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) #analytics { --rise: #2B6CB0; } }
+
+/* Settings: its tabs at the left, one at a time, nothing scrolled sideways. */
+#analytics .ck-pop { width: 520px; max-width: calc(100vw - 32px); max-height: none; padding: 0; overflow: visible; font: 400 13px/1.4 var(--font-body); }
+#analytics .ck-pop-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
+#analytics .ck-pop-head strong { font: 500 15px/1.3 var(--font-display) !important; letter-spacing: -0.01em; text-transform: none; color: var(--ink-strong); }
+#analytics .ck-x { width: 30px; height: 30px; padding: 7px; color: var(--muted); display: inline-flex; }
+#analytics .ck-x svg { width: 16px; height: 16px; }
+#analytics .ck-x:hover { color: var(--ink-strong); }
+#analytics .ck-pop-body { display: grid; grid-template-columns: 124px minmax(0, 1fr); min-height: 228px; }
+#analytics .ck-pop-tabs { display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+#analytics .ck-pop-tabs button { appearance: none; background: none; border: 0; border-left: 2px solid transparent; padding: 10px 14px; text-align: left; font: 500 13px/1.4 var(--font-body); color: var(--muted); cursor: pointer; }
+#analytics .ck-pop-tabs button:hover { color: var(--ink-strong); }
+#analytics .ck-pop-tabs button[aria-selected="true"] { border-left-color: var(--accent); background: var(--panel-2); color: var(--ink-strong); }
+#analytics .ck-pop-pane { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; align-content: start; padding: 16px; max-height: 320px; overflow: hidden auto; }
+#analytics .ck-f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#analytics .ck-f > span { font: 400 13px/1.3 var(--font-body); color: var(--muted); }
+#analytics .ck-f > span b { font-weight: 500; color: var(--text); margin-left: 6px; }
+#analytics .ck-f select { width: 100%; }
+#analytics :is(.ck-chk, .ck-col) { flex-direction: row; align-items: center; gap: 9px; align-self: center; min-height: 24px; cursor: pointer; }
+#analytics :is(.ck-chk, .ck-col) span { font: 400 13px/1.3 var(--font-body); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#analytics .ck-chk input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; flex: none; }
+#analytics .ck-col input[type="color"] { width: 26px; height: 20px; padding: 0; border: 1px solid var(--line) !important; }
+#analytics .ck-list { max-height: 190px; overflow: hidden auto; gap: 8px; }
+#analytics .ck-rule { border-top: 1px solid var(--line); }
+#analytics .ck-say { margin: 0; font: 400 13px/1.5 var(--font-body) !important; color: var(--muted); }
+#analytics .ck-f input[data-pref="width"] { accent-color: var(--accent); border: 0 !important; padding: 0; }
+#analytics .ck-slot { padding: 10px 0 2px; }
+#analytics .ck-slot .ck-slider { min-width: 0; }
+#analytics .ck-range-at { display: flex; justify-content: space-between; gap: 10px; font: 400 13px/1.4 var(--font-body); color: var(--muted); font-variant-numeric: tabular-nums; }
+#analytics .ck-range-at b { font-weight: 500; color: var(--text); }
+#analytics .ck-pop-foot { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--faint); }
+#analytics .ck-reset { font: 500 13px/1.3 var(--font-body) !important; letter-spacing: 0 !important; text-transform: none !important; padding: 6px 12px !important; }
+#analytics .ck-item { font: 400 13px/1.3 var(--font-body); }
+#analytics .ck-item .dim { margin-left: 4px; color: var(--faint); }
+@media (max-width: 700px) {
+  #analytics .ck-pop { position: fixed; inset: auto 12px 12px; width: auto; max-width: none; z-index: 70; }
+  #analytics .ck-pop-body { grid-template-columns: 96px minmax(0, 1fr); }
+  #analytics .ck-pop-pane { grid-template-columns: minmax(0, 1fr); max-height: 44vh; }
+  #analytics .ck-range-label { order: 3; flex-basis: 100%; }
+  #analytics .ck-view { margin-left: auto; }
+}
+
+/* Expanded: the chart across the window, its figures in a table under it. */
+.ck-wide-view { width: min(96vw, 1760px); max-width: none; height: min(94vh, 1100px); max-height: none; margin: auto; padding: 22px 26px; border: 1px solid var(--border-2); background: var(--bg); color: var(--text); overflow: hidden auto; }
+.ck-wide-view[open] { display: flex; flex-direction: column; gap: 14px; }
+.ck-wide-view::backdrop { background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.ck-wide-title { margin: 0 !important; font-size: 20px !important; }
+#analytics .ck-wide-view > .chart-panel { flex: 1 1 auto; min-height: 320px; display: flex; flex-direction: column; border: 0 !important; margin: 0 !important; padding: 0 !important; }
+#analytics .ck-wide-view > .chart-panel .ck-actions { top: -4px; right: 0; }
+#analytics .ck-wide-view > .chart-panel:has(> h3) .ck-actions { top: 0; }
+#analytics .ck-wide-view .canvas-wrap { flex: 1 1 auto; height: auto !important; min-height: 240px; }
+#analytics .ck-wide-view .ck-btn[aria-pressed="true"] { color: var(--ink-strong) !important; }
+.ck-wide-stats { flex: none; border-top: 1px solid var(--line); overflow-x: auto; }
+.ck-key { display: inline-block; width: 10px; height: 10px; margin-right: 9px; background: var(--c); }
+
+/* A report's opening: its findings as sentences, each with a link to its part. */
+.ax-brief ul { list-style: none; margin: 0 0 14px; padding: 0; border-top: 1px solid var(--line); }
+.ax-brief li { padding: 12px 0; border-bottom: 1px solid var(--line); font: 400 15px/1.55 var(--font-body); color: var(--muted); max-width: none; text-wrap: pretty; }
+.ax-brief li b { font-weight: 500; color: var(--ink-strong); }
+.ax-brief li a { margin-left: 4px; color: var(--text); font-size: 13px; text-underline-offset: 3px; white-space: nowrap; }
+.ax-dim { color: var(--faint) !important; }
+.ax-spark { display: block; margin-left: auto; }
+.ax-table :is(th, td).ax-sparkcell { width: 132px; text-align: right; }
+
+/* The left column: the panes, then the parts of the tab on screen; both stay
+   in view as the page scrolls. */
+.an-left { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: hidden auto; scrollbar-width: none; }
+.an-left::-webkit-scrollbar { display: none; }
+.an-left .an-side { position: static !important; }
+.an-toc { margin-top: 26px; }
+.an-toc[hidden] { display: none; }
+.an-toc p { margin: 0 0 8px; font: 500 13px/1.4 var(--font-body) !important; color: var(--faint); }
+.an-toc button { display: block; width: 100%; padding: 6px 12px; border: 0; border-left: 1px solid var(--line); background: none; text-align: left; font: 400 13px/1.4 var(--font-body); color: var(--muted); cursor: pointer; }
+.an-toc button:hover { color: var(--ink-strong); }
+.an-toc button[aria-current] { color: var(--ink-strong); border-left-color: var(--accent); }
+.an-toc button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 900px) { .an-left { position: static; max-height: none; min-width: 0; } .an-toc { display: none; } }
+
+/* Geography's map, in the theme's colours. */
+:root { --sea: #0B0E10; --land: #2E3426; }
+:root[data-theme="light"] { --sea: #E2E3D6; --land: #BFC2A6; }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) { --sea: #E2E3D6; --land: #BFC2A6; } }
+#geo-map.geo-map, .geo-map.leaflet-container { background: var(--sea) !important; }
+.geo-land { fill: var(--land); stroke: var(--land); }
+.geo-map-wrap { margin-top: 12px; }
+.geo-map { height: clamp(340px, 34vw, 600px) !important; border: 0 !important; }
+.geo-legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 !important; padding: 12px 16px; border-top: 1px solid var(--line); font: 400 13px/1.4 var(--font-body) !important; color: var(--muted); }
+.geo-legend i { width: 10px; height: 10px; margin-right: 8px; border-radius: 50% !important; }
+#analytics .leaflet-control-zoom { border: 1px solid var(--border-2) !important; }
+#analytics .leaflet-control-zoom a { background: var(--raised); color: var(--text); border-color: var(--line); }
+#analytics .leaflet-control-zoom a:hover { color: var(--ink-strong); background: var(--panel-2); }
+#analytics :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip) { background: var(--raised); color: var(--text); border-color: var(--border-2); }
+.geo-popup-h { font: 500 15px/1.3 var(--font-display) !important; color: var(--ink-strong) !important; }
+.geo-popup-sub, .geo-popup-row { font: 400 13px/1.4 var(--font-body) !important; }
+.geo-popup-row b { color: var(--text) !important; font-weight: 500; font-variant-numeric: tabular-nums; }
+#geo-tables { margin-top: 40px; }
+

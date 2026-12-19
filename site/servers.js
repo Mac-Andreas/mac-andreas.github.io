@@ -188,7 +188,34 @@
     renderTab(_activeTab);
   });
   // The mode changed (Settings): what is drawn here by hand is drawn again.
-  document.addEventListener('ma:theme', () => { if (_servers && ['breakdown'].includes(_activeTab)) renderTab(_activeTab); });
+  document.addEventListener('ma:theme', () => { if (_servers && ['breakdown', 'othergames'].includes(_activeTab)) renderTab(_activeTab); if (_geoCache) drawMarkers(); });
+
+  // ── like for like ─────────────────────────────────────────────────────────
+  // Players swing by half over a day, and the recordings were not always made
+  // at the same hours (until 5 December 2026 one a day, soon after midnight
+  // GMT; since then several through the day). So a change compares the same
+  // hours: the last week against the week that ended `days` before, each
+  // four-hour band (GMT) both have counting once. { now, then, change, n },
+  // or null where either week has under three snapshots in those bands.
+  const DAY_MS = 86_400_000;
+  const bandOf = (t) => Math.floor(new Date(t).getUTCHours() / 4);
+  function weekAverages(pts, end, slack = 0) {
+    const m = new Map();
+    for (const q of pts) if (q.y != null && q.t <= end + slack && q.t > end - 7 * DAY_MS - slack) { const g = m.get(bandOf(q.t)) || { sum: 0, n: 0 }; g.sum += q.y; g.n++; m.set(bandOf(q.t), g); }
+    return m;
+  }
+  function likeForLike(pts, days) {
+    const last = pts.length ? pts[pts.length - 1].t : 0;
+    return sameBands(weekAverages(pts, last), weekAverages(pts, last - days * DAY_MS, days > 200 ? 14 * DAY_MS : 0), 1);
+  }
+  function sameBands(a, b, least) {
+    const both = [...a.keys()].filter(k => b.has(k) && a.get(k).n >= least && b.get(k).n >= least);
+    const count = (m) => both.reduce((x, k) => x + m.get(k).n, 0), mean = (m) => both.reduce((x, k) => x + m.get(k).sum / m.get(k).n, 0) / both.length;
+    if (!both.length || count(a) < 3 || count(b) < 3) return null;
+    const now = mean(a), then = mean(b);
+    return then > 0 ? { now, then, change: now / then - 1, n: [count(a), count(b)] } : null;
+  }
+  const changeText = (c) => (c == null ? '<span class="ax-dash">–</span>' : Math.abs(c) < 0.0005 ? 'no change' : `<span class="${c > 0 ? 'ax-up' : 'ax-down'}">${c > 0 ? '▲' : '▼'} ${UI.pct(Math.abs(c))}</span>`);
 
   // ── chart factory ─────────────────────────────────────────────────────────
   // Every chart is drawn by ChartKit (site/chart-kit.js), which gives each one
@@ -436,7 +463,7 @@
       lineChart('trend-split', [
         { key: 'omp',  label: 'open.mp players', color: OMP,  points: _history.filter(p => p.op > 0).map(p => ({ t: T(p), y: p.op, est: !!p.est })) },
         { key: 'samp', label: 'SA-MP players',   color: SAMP, points: _history.map(p => ({ t: T(p), y: p.sp, est: !!p.est })) },
-      ], lineOpts('Players online'));
+      ], { ...lineOpts('Players online'), stack: true });
     }
 
     if (pts.length < 2) {
@@ -445,50 +472,32 @@
       return;
     }
 
-    // Card baseline = the point closest to EXACTLY one period ago, so each range
-    // reads as "vs yesterday / last week / last month / last quarter / 6 months
-    // ago / last year". (The chart still plots every point in the window above;
-    // this only picks the comparison anchor for the % cards.) We search the full
-    // history — not just the window — so a sparse window still finds a sensible
-    // "one period ago" point. Falls back to the oldest in-window point.
-    const b = pts[pts.length - 1];
-    const targetTs = Date.now() - range.days * 86_400_000;
-    const a = _trendRange === 'all'
-      ? pts[0]
-      : _history.reduce((best, p) => {
-          const d = Math.abs(new Date(p.t).getTime() - targetTs);
-          return (best == null || d < best._d) ? Object.assign({}, p, { _d: d }) : best;
-        }, null) || pts[0];
-    // In the "All" range the cards are really "current totals" — a % change vs the
-    // 2010 archive point is misleading, so suppress the ▲/▼ delta line there.
-    const noDelta = _trendRange === 'all';
-    // Human period label for the delta line: "yesterday" / "last week (1–7 Jun
-    // 2026)" / "last month (May 2026)" / "last year (2025)" etc., derived from the
-    // chosen range and the actual baseline point's date.
-    const periodLbl = periodLabel(_trendRange, a.t);
+    // The cards: the latest figure, and the change over the period, like for
+    // like (likeForLike: the same hours of the day). Over a day: the snapshot
+    // nearest the same time yesterday, if one is within three hours. "All"
+    // shows the figures alone.
+    const b = pts[pts.length - 1], days = range.days, all = _trendRange === 'all';
+    const series = (f) => _history.filter(p => p[f] != null).map(p => ({ t: Date.parse(p.t), y: p[f] }));
+    const compare = (f) => {
+      if (all) return null;
+      const list = series(f), last = list[list.length - 1];
+      if (days > 1) return likeForLike(list, days);
+      const near = list.reduce((best, q) => (Math.abs(q.t - (last.t - DAY_MS)) < Math.abs((best ? best.t : 0) - (last.t - DAY_MS)) ? q : best), null);
+      return near && Math.abs(near.t - (last.t - DAY_MS)) <= 3 * 3_600_000 && near.y ? { now: last.y, then: near.y, change: last.y / near.y - 1 } : null;
+    };
+    const since = { day: 'the same time yesterday', week: 'the week before', mo: 'a month before', qtr: 'three months before', half: 'six months before', yr: 'a year before' }[_trendRange] || '';
     const kpiEl = document.getElementById('trend-kpis');
-    if (kpiEl) kpiEl.innerHTML = [
-      pctCard('good',   'Total players',   a.p,  b.p,  periodLbl, noDelta),
-      pctCard('purple', 'open.mp players', a.op, b.op, periodLbl, noDelta),
-      pctCard('ember',  'SA-MP players',   a.sp, b.sp, periodLbl, noDelta),
-      pctCard('sand',   'Total servers',   a.s,  b.s,  periodLbl, noDelta),
-      pctCard('purple', 'open.mp servers', a.os, b.os, periodLbl, noDelta),
-      pctCard('ember',  'SA-MP servers',   a.ss, b.ss, periodLbl, noDelta),
-    ].join('');
+    if (kpiEl) kpiEl.innerHTML = [['Total players', 'p'], ['open.mp players', 'op'], ['SA-MP players', 'sp'], ['Total servers', 's'], ['open.mp servers', 'os'], ['SA-MP servers', 'ss']].map(([label, f]) => {
+      const c = compare(f);
+      const line = all ? '' : c ? `<span class="kpi-delta">${changeText(c.change)} <span class="dim">against ${since}</span></span><span class="kpi-when">${days > 1 ? `week’s average ${fmt(Math.round(c.now))}, was ${fmt(Math.round(c.then))}` : `was ${fmt(c.then)}`}</span>`
+        : `<span class="kpi-delta dim">Nothing recorded to compare with ${since}</span>`;
+      return `<div class="kpi-card"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(b[f])}</div>${line}</div>`;
+    }).join('');
 
     drawTrendTables();
-    const anyEst = pts.some(p => p.est);
-    const hasSacnr = pts.some(p => p.source === 'sacnr');
-    // "All" shows current totals (no vs-2010 delta); other ranges show % change.
-    const lead = _trendRange === 'all' ? 'Current totals over the' : '% change over the';
-    if (note) note.textContent = _trendRange === 'all'
-      ? `Cards show current totals. Full archive timeline: SACNR Monitor SA-MP totals (yearly, 2010→2022) + archived open.mp snapshots (2023→), refreshed hourly. The open.mp/SA-MP split only exists from 2023 — earlier years are all SA-MP.`
-      : anyEst
-        ? `${lead} last ${range.noun}. Solid line = real data (archived snapshots, refreshed hourly); dashed = estimated pre-archive backbone.`
-        : hasSacnr
-          ? `${lead} last ${range.noun}. Real data: SACNR Monitor SA-MP totals (yearly, 2010→2022) + archived open.mp snapshots (2023→), refreshed hourly. The open.mp/SA-MP split only exists from 2023 — earlier years are all SA-MP.`
-          : `${lead} last ${range.noun}, from real open.mp snapshots (Internet Archive), refreshed hourly.`;
+    if (note) note.innerHTML = `${all ? 'SACNR Monitor’s SA-MP totals (yearly, 2010 to 2022), then archived open.mp snapshots. open.mp and SA-MP are told apart from 2023 on; earlier years are all SA-MP. ' : 'A change compares the last week with the week that ended that long before, over the same hours of the day. '}${RECORDED}`;
   }
+  const RECORDED = 'Until 5 December 2026 each day was recorded once, soon after midnight GMT; since then several times, so charts read higher from that day on: the afternoon and evening are busier.';
 
   // The history as tables: each month (average, peak, low, change), then the
   // week's and the day's shape. Days and hours are in the zone times are shown
@@ -507,13 +516,14 @@
     const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
     const months = bucket(pts.filter(p => now - p.t < 400 * DAY), p => { const q = T.parts(p.t); return q.y * 12 + q.m - 1; }, p => { const q = T.parts(p.t); return `${MON[q.m - 1]} ${q.y}`; })
       .sort((a, b) => a.key - b.key);
-    // (a change only between two months that each stand on a week of snapshots or more)
-    months.forEach((g, i) => { const prev = months[i - 1]; g.change = prev && prev.key === g.key - 1 && prev.avg && prev.n >= 7 && g.n >= 7 ? (g.avg - prev.avg) / prev.avg : null; });
+    // (the change: the same hours of the day in both months, three snapshots or more in each band)
+    const bands = (g) => { const m = new Map(); for (const p of pts) { const q = T.parts(p.t); if (q.y * 12 + q.m - 1 !== g.key) continue; const k = bandOf(p.t), c = m.get(k) || { sum: 0, n: 0 }; c.sum += p.p; c.n++; m.set(k, c); } return m; };
+    months.forEach((g, i) => { const prev = months[i - 1], c = prev && prev.key === g.key - 1 ? sameBands(bands(g), bands(prev), 3) : null; g.change = c ? c.change : null; });
     const recent = pts.filter(p => now - p.t < 180 * DAY);
     const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], FULL = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
     const week = bucket(recent, p => WD.indexOf(T.parts(p.t).wd), p => FULL[T.parts(p.t).wd]).sort((a, b) => a.key - b.key);
     const band = (h) => Math.floor(h / 4);
-    const day = bucket(recent, p => band(T.parts(p.t).h), p => { const b = band(T.parts(p.t).h) * 4; return `${T.clock(b)} to ${T.clock(b + 4)}`; }).sort((a, b) => a.key - b.key);
+    const day = bucket(recent, p => band(T.parts(p.t).h), p => { const b = band(T.parts(p.t).h) * 4; return T.band(b, b + 4); }).sort((a, b) => a.key - b.key);
     const top = Math.max(...week.map(g => g.avg), ...day.map(g => g.avg), 1);
     const cols = (first) => [
       first,
@@ -523,11 +533,11 @@
       { k: 'n', t: 'Snapshots', num: true, cls: 'ax-opt', r: g => fmt(g.n), tip: 'How many recorded snapshots the row stands on.' },
     ];
     box.innerHTML = `
-      ${UI.section('Month by month', 'How each month compares with the one before: the average, highest and lowest player count of its snapshots, the last 13 months.',
+      ${UI.section('Month by month', 'How each month compares with the one before. The change is over the same hours of the day, so December’s extra afternoon snapshots don’t count as growth.',
         UI.table([
           { k: 'key', t: 'Month', r: g => esc(g.name) },
           { k: 'avg', t: 'Average players', num: true, r: g => fmt(Math.round(g.avg)) },
-          { k: 'change', t: 'Change', num: true, r: g => (g.change == null ? '<span class="ax-dash">—</span>' : `<span class="${g.change >= 0 ? 'ax-up' : 'ax-down'}">${g.change >= 0 ? '▲' : '▼'} ${UI.pct(Math.abs(g.change))}</span>`) },
+          { k: 'change', t: 'Change', num: true, r: g => changeText(g.change), tip: 'Against the month before, over the same hours of the day.' },
           { k: 'peak', t: 'Peak', num: true, r: g => fmt(g.peak) }, { k: 'low', t: 'Low', num: true, cls: 'ax-opt', r: g => fmt(g.low) },
           { k: 'avgServers', t: 'Average servers', num: true, cls: 'ax-opt', r: g => fmt(Math.round(g.avgServers)) },
           { k: 'n', t: 'Snapshots', num: true, cls: 'ax-opt', r: g => fmt(g.n), tip: 'How many recorded snapshots the month stands on.' },
@@ -539,56 +549,6 @@
           UI.table(cols({ k: 'key', t: 'Hours', r: g => esc(g.name) }), day, { sortKey: 'key', desc: false, label: 'Players by time of day', empty: 'Not enough history yet.' }))}
       </div>`;
     UI.fill(box);
-  }
-
-  // `periodLbl` (optional) = human period label for the baseline, e.g.
-  // "yesterday" / "last week (1–7 Jun 2026)" / "last year (2025)". Shown after
-  // the baseline value: "from 21,010 · last year (2025)".
-  // `noDelta` (optional) hides the ▲/▼ change line entirely (used by the "All"
-  // range, where the card is a current total, not a trend vs the 2010 archive).
-  function pctCard(color, label, from, to, periodLbl, noDelta) {
-    if (noDelta) {
-      return `<div class="kpi-card ${color}"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(to)}</div></div>`;
-    }
-    // Two lines under the figure: the change and what it is from, then since when.
-    const when = periodLbl ? `<span class="kpi-when">${periodLbl}</span>` : '';
-    let deltaHtml;
-    if (!from) {
-      deltaHtml = to > 0
-        ? `<span class="kpi-delta up">▲ new <span class="dim">from 0</span></span>${when}`
-        : `<span class="kpi-delta dim">no change</span>${when}`;
-    } else {
-      const delta = ((to - from) / from) * 100, up = delta >= 0;
-      deltaHtml = Math.abs(delta) < 0.05 ? `<span class="kpi-delta dim">no change <span class="dim">from ${fmt(from)}</span></span>${when}` : `<span class="kpi-delta ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)}% <span class="dim">from ${fmt(from)}</span></span>${when}`;
-    }
-    return `<div class="kpi-card ${color}"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(to)}</div>${deltaHtml}</div>`;
-  }
-
-  // Human label for the comparison baseline, given the range key + baseline date.
-  //   day  → "yesterday"
-  //   week → "last week (1–7 Jun 2026)"   (the 7-day window ending at baseline)
-  //   mo   → "last month (May 2026)"
-  //   qtr  → "last quarter (Mar 2026)"
-  //   half → "6 months ago (Dec 2025)"
-  //   yr   → "last year (2025)"
-  function periodLabel(rangeKey, baselineISO) {
-    const d = new Date(baselineISO);
-    // (the year only when it isn't this one)
-    const dMon = (x) => x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(x.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
-    const mon  = (x) => x.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
-    switch (rangeKey) {
-      case 'day':  return 'since yesterday';
-      case 'week': {
-        const end = d, start = new Date(d.getTime() - 6 * 86_400_000);
-        const sameMonth = start.getMonth() === end.getMonth();
-        return `since last week (${sameMonth ? start.getDate() : start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}–${dMon(end)})`;
-      }
-      case 'mo':   return `since last month (${mon(d)})`;
-      case 'qtr':  return `since last quarter (${mon(d)})`;
-      case 'half': return `since six months ago (${mon(d)})`;
-      case 'yr':   return `since last year (${d.getFullYear()})`;
-      default:     return `since ${mon(d)}`;
-    }
   }
 
   // ══ TAB: Structure (was Breakdown) ═════════════════════════════════════════
@@ -695,32 +655,15 @@
   function renderGeography(el) {
     if (!_rendered.has('geography')) {
       el.innerHTML = `
-        <p class="dash-note">
-          Every server plotted by IP geolocation (geojs.io · HTTPS · no key) on a
-          borderless dark basemap — circle size = servers in that area, colour = player load.
-        </p>
         <div id="geo-kpis"></div>
-        <div class="geo-map-wrap">
-          <div class="geo-map-toolbar">
-            <div id="geo-status" class="dash-status">Open this tab to resolve server locations…</div>
-            <div class="dash-controls" id="geo-filter-btns">
-              <button class="btn-range active" data-filter="all">All servers</button>
-              <button class="btn-range" data-filter="omp">open.mp</button>
-              <button class="btn-range" data-filter="samp">SA-MP</button>
-            </div>
-          </div>
-          <div id="geo-map" class="geo-map"></div>
-          <div class="geo-legend">
-            <span><i style="background:${C.ember}"></i>&gt;100 players</span>
-            <span><i style="background:${C.info}"></i>20–100 players</span>
-            <span><i style="background:${C.good}"></i>&lt;20 players</span>
-          </div>
-        </div>
+        ${UI.section('Map', 'Where are the servers? Each circle is a place: the larger, the more servers there; its colour, how many are playing on them. Press one for its largest servers.',
+          `<div class="geo-map-wrap"><div id="geo-map" class="geo-map"></div><div class="geo-legend" id="geo-legend"></div></div><p class="ax-note ax-after" id="geo-status">Finding where the servers are…</p>`,
+          `<span class="seg" role="group" aria-label="Servers on the map" id="geo-filter-btns">${[['all', 'All'], ['omp', 'open.mp'], ['samp', 'SA-MP']].map(([v, l]) => `<button type="button" data-filter="${v}" aria-pressed="${v === _mapFilter}">${l}</button>`).join('')}</span>`)}
         <div id="geo-tables"></div>`;
       el.querySelector('#geo-filter-btns').addEventListener('click', (e) => {
         const b = e.target.closest('[data-filter]'); if (!b) return;
         _mapFilter = b.dataset.filter;
-        el.querySelectorAll('#geo-filter-btns .btn-range').forEach(x => x.classList.toggle('active', x === b));
+        el.querySelectorAll('#geo-filter-btns button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         if (_geoCache) drawMarkers(); // re-plot from cached geo without re-fetching
       });
       _rendered.add('geography');
@@ -738,7 +681,7 @@
   async function loadMap() {
     const statusEl = document.getElementById('geo-status');
     const mapEl = document.getElementById('geo-map');
-    if (!mapEl || typeof L === 'undefined') { if (statusEl) statusEl.textContent = 'Map library unavailable.'; return; }
+    if (!mapEl || typeof L === 'undefined') { if (statusEl) statusEl.textContent = 'The map could not be loaded. The table below needs it too; try again later.'; return; }
     try {
       // 1) Build the map + borderless land FIRST so the dark map appears instantly
       //    — independent of the (slower, network-bound) IP geolocation below.
@@ -765,8 +708,8 @@
       setTimeout(refresh, 250);
 
       // 2) Now resolve server IP locations (geojs.io) and plot the markers.
-      if (statusEl) statusEl.textContent = 'Resolving IP locations…';
-      const uniqueIPs = [...new Set(_servers.map(s => s.ip?.split(':')[0]).filter(Boolean))].slice(0, 400);
+      if (statusEl) statusEl.textContent = 'Finding where the servers are…';
+      const uniqueIPs = [...new Set(_servers.map(s => s.ip?.split(':')[0]).filter(Boolean))];
       const ipGeo = {};
       for (let i = 0; i < uniqueIPs.length; i += 100) {
         const chunk = uniqueIPs.slice(i, i + 100);
@@ -778,13 +721,13 @@
           if (r && r.ip && Number.isFinite(lat) && Number.isFinite(lon)) ipGeo[r.ip] = { lat, lon, country: r.country || 'Unknown' };
         });
       }
-      _geoCache = { ipGeo };
+      _geoCache = { ipGeo, asked: uniqueIPs.length };
 
       drawMarkers();
       drawCountryChart();
     } catch (err) {
       console.error('[dashboard] map', err);
-      if (statusEl) statusEl.textContent = `Map error: ${err.message}`;
+      if (statusEl) statusEl.textContent = 'The map could not be drawn. Reload the page to try again.';
     }
   }
 
@@ -792,13 +735,11 @@
   let _worldGeo = null; // cached vendored GeoJSON
 
   // Draw solid, border-less land polygons as the basemap. Sea = dark container
-  // background (set directly here AND in CSS so Leaflet's default grey can't win).
+  // background (theme.css).
   let _landLayer = null;
   async function ensureLand(map) {
-    // Filled-continent silhouette: clearly readable land on dark sea, but with
-    // ZERO country borders (stroke colour == fill colour).
-    const SEA = '#0A0F14', LAND = '#39492C';
-    if (map.getContainer()) map.getContainer().style.background = SEA;
+    // Land on sea, both in the theme's colours (theme.css: .geo-land, #geo-map),
+    // with no country borders (the stroke is the fill).
     if (!_worldGeo) {
       try {
         _worldGeo = await fetch('assets/geo/world-countries.json').then(r => r.json());
@@ -806,13 +747,7 @@
     }
     if (_landLayer) { map.removeLayer(_landLayer); _landLayer = null; }
     _landLayer = L.geoJSON(_worldGeo, {
-      style: {
-        fillColor: LAND,        // land fill — a clear grey-green silhouette
-        fillOpacity: 1,
-        color: LAND,            // stroke == fill ⇒ NO visible country borders
-        weight: 0.6,            // hairline only, same colour, closes AA gaps
-        opacity: 1,
-      },
+      style: { className: 'geo-land', fillOpacity: 1, weight: 0.6, opacity: 1 },
       interactive: false,
     }).addTo(map);
     _landLayer.bringToBack();   // land under the markers, above the sea
@@ -828,7 +763,9 @@
     if (!_serverMap || !_geoCache || !_markerLayer) return;
     const { ipGeo } = _geoCache;
     _markerLayer.clearLayers();
-    const list = filteredServers();
+    const list = filteredServers(), levels = [KP.fill[0], KP.fill[2], KP.fill[4]];
+    const legend = document.getElementById('geo-legend');
+    if (legend) legend.innerHTML = ['Up to 20 players', '21 to 100', 'Over 100'].map((t, i) => `<span><i style="background:${levels[i]}"></i>${t}</span>`).join('');
     const clusters = {};
     list.forEach(s => {
       const geo = ipGeo[s.ip?.split(':')[0]];
@@ -840,23 +777,22 @@
     Object.values(clusters).forEach(({ geo, servers }) => {
       const players = servers.reduce((a, s) => a + (s.pc || 0), 0);
       const radius = Math.max(6, Math.min(28, 6 + Math.sqrt(servers.length) * 4));
-      const color = players > 100 ? C.ember : players > 20 ? C.info : C.good;
+      const color = levels[players > 100 ? 2 : players > 20 ? 1 : 0];
       const top5 = servers.slice().sort((a, b) => (b.pc || 0) - (a.pc || 0)).slice(0, 5);
       const popup = `<div class="geo-popup">
         <div class="geo-popup-h">${esc(geo.country) || 'Unknown'}</div>
-        <div class="geo-popup-sub">${servers.length} server${servers.length > 1 ? 's' : ''} · ${players} players</div>
+        <div class="geo-popup-sub">${fmt(servers.length)} server${servers.length > 1 ? 's' : ''}, ${fmt(players)} players</div>
         ${top5.map(s => `<div class="geo-popup-row"><span>${esc(s.hn)}</span><b>${s.pc}/${s.pm}</b></div>`).join('')}
       </div>`;
-      const m = L.circleMarker([geo.lat, geo.lon], { radius, fillColor: color, color: C.bg, fillOpacity: 0.82, weight: 1.5 }).bindPopup(popup, { maxWidth: 240 });
+      const m = L.circleMarker([geo.lat, geo.lon], { radius, fillColor: color, color: KP.ground, fillOpacity: 0.85, weight: 1.5 }).bindPopup(popup, { maxWidth: 240 });
       _markerLayer.addLayer(m); markers.push(m);
     });
     if (markers.length) _serverMap.fitBounds(L.featureGroup(markers).getBounds().pad(0.1), { maxZoom: 5 });
     else _serverMap.setView([20, 10], 2);
 
     const statusEl = document.getElementById('geo-status');
-    const resolved = Object.keys(_geoCache.ipGeo).length;
-    const players = list.reduce((a, s) => a + (s.pc || 0), 0);
-    if (statusEl) statusEl.textContent = `${resolved} IPs located · showing ${fmt(list.length)} ${_mapFilter === 'all' ? 'servers' : _mapFilter === 'omp' ? 'open.mp servers' : 'SA-MP servers'} · ${fmt(players)} players`;
+    const placed = list.filter(q => ipGeo[q.ip?.split(':')[0]]).length;
+    if (statusEl) statusEl.textContent = `${fmt(placed)} of ${fmt(list.length)} ${_mapFilter === 'all' ? '' : _mapFilter === 'omp' ? 'open.mp ' : 'SA-MP '}servers placed, by where their address is registered (geojs.io). That is where a server is hosted, not where its players are.`;
   }
 
   // Where the servers are: figures over the map, then every country as a
@@ -912,100 +848,186 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
     ivmp:    { game: 'GTA IV',           label: 'IV:MP',      color: KP.mix(KP.teal, KP.ground, 0.4) },
   };
 
-  function renderOtherGames(el) {
-    const by = measure('platforms');
-    el.innerHTML = `
-      <p class="ax-note">How San Andreas multiplayer compares with the other GTA multiplayer platforms. SA-MP and open.mp come from the live server list;
-        RAGE:MP (GTA V), MTA:SA (San Andreas) and VC:MP (Vice City) are recorded hourly from their own lists. alt:V and FiveM are asked hourly and appear
-        if their lists answer. GTA III and GTA IV have no live list.</p>
-      ${UI.section('Platforms now', 'Which platform is largest right now? One bar per game: San Andreas stacks SA-MP, open.mp and MTA:SA.',
-        UI.chart('og-bench', 240, 'Platforms compared'), measureSwitch('platforms'))}
-      ${UI.section('Platforms over time', 'How has each platform moved? Every platform on one time axis.',
-        UI.chart('og-players', 340, 'Platforms over time'))}
-      <p class="ax-note" id="og-note"></p>`;
-    if (_otherHist == null) {
-      fetch('data/othergames-history.json').then(r => r.ok ? r.json() : { points: [] })
-        .then(o => { _otherHist = Array.isArray(o?.points) ? o.points : []; drawOtherGames(); })
-        .catch(() => { _otherHist = []; drawOtherGames(); });
-    } else {
-      drawOtherGames();
-    }
-  }
-
-  // Most-recent NON-NULL value of a field for a platform, scanning the history
-  // backwards — so a single failed hourly scrape (which writes null/omits the key)
-  // doesn't make a platform vanish from the benchmark.
-  function latestVal(key, field) {
-    const og = _otherHist || [];
-    for (let i = og.length - 1; i >= 0; i--) {
-      const v = og[i].sources?.[key]?.[field];
-      if (v != null) return v;
-    }
-    return null;
-  }
-
-  function drawOtherGames() {
-    const note = document.getElementById('og-note');
-    const by = measure('platforms');   // 'players' or 'servers'
-    // Live San Andreas (open.mp + SA-MP) from the current server list; MTA:SA is
-    // a San Andreas platform too, so it stacks into the same bar.
-    const sa = _servers ? totals(_servers) : null;
-    const mta = latestVal('mtasa', by) || 0;
-    const others = Object.keys(OG_PLATFORMS).filter(k => !['samp', 'omp', 'mtasa'].includes(k)).filter(k => (latestVal(k, by) || 0) > 0);
-    const cats = [];
-    if (sa) cats.push('San Andreas');
-    others.forEach(k => cats.push(`${OG_PLATFORMS[k].label}, ${OG_PLATFORMS[k].game}`));
-    if (cats.length) {
-      const at = (cat, val) => cats.map(c => (c === cat ? val : 0));
-      const datasets = [];
-      if (sa) {
-        datasets.push({ key: 'samp', label: OG_PLATFORMS.samp.label, color: OG_PLATFORMS.samp.color, data: at('San Andreas', by === 'servers' ? sa.sampServers : sa.sampPlayers) });
-        datasets.push({ key: 'omp', label: OG_PLATFORMS.omp.label, color: OG_PLATFORMS.omp.color, data: at('San Andreas', by === 'servers' ? sa.ompServers : sa.ompPlayers) });
-        if (mta > 0) datasets.push({ key: 'mtasa', label: OG_PLATFORMS.mtasa.label, color: OG_PLATFORMS.mtasa.color, data: at('San Andreas', mta) });
-      }
-      others.forEach(k => datasets.push({ key: k, label: OG_PLATFORMS[k].label, color: OG_PLATFORMS[k].color, data: at(`${OG_PLATFORMS[k].label}, ${OG_PLATFORMS[k].game}`, latestVal(k, by)) }));
-      stackedBar('og-bench', cats, datasets, { valueTitle: by === 'servers' ? 'Servers' : 'Players online' });
-    } else {
-      destroy('og-bench');
-    }
-    drawAllPlatformLines('og-players', note, 'Hourly recordings joined to Internet Archive history; a dashed stretch is estimated.', by);
-  }
-
-  // Players (or servers) over time for SA-MP, open.mp and every other-game
-  // platform on one time axis. San Andreas comes from _history (p.sp / p.op …);
-  // the others from _otherHist. Defaults to the last month; ChartKit adds the
-  // type chips, date slider, sort, styling and export.
-  function drawAllPlatformLines(canvasId, noteEl, noteText, metric = 'players') {
-    const og = _otherHist || [];
-    const saField = metric === 'servers' ? { samp: 'ss', omp: 'os' } : { samp: 'sp', omp: 'op' };
-    const pts = {}; // platform key → [{ t, y }]
-    const add = (key, iso, v) => {
+// What each platform has recorded: { key, label, game, color, players, servers,
+  // slots } with players, servers and slots as [{ t, y }], oldest first.
+  function platformList() {
+    const out = {};
+    const add = (key, field, iso, v) => {
       const t = Date.parse(iso);
       if (v == null || !Number.isFinite(t)) return;
-      (pts[key] ||= []).push({ t, y: v });
+      const q = (out[key] ||= { key, ...OG_PLATFORMS[key], players: [], servers: [], slots: [] });
+      q[field].push({ t, y: v });
     };
-    (_history || []).forEach(p => {
-      if (p.sp != null) add('samp', p.t, p[saField.samp]);
-      if (p.op > 0)     add('omp',  p.t, p[saField.omp]); // open.mp only after 2023
+    (_history || []).forEach((p) => {
+      if (p.sp != null) { add('samp', 'players', p.t, p.sp); add('samp', 'servers', p.t, p.ss); }
+      if (p.op > 0) { add('omp', 'players', p.t, p.op); add('omp', 'servers', p.t, p.os); }   // (from 2023 on)
     });
-    og.forEach(p => {
+    (_otherHist || []).forEach((p) => {
       for (const [k, v] of Object.entries(p.sources || {})) {
-        if (k === 'samp' || k === 'omp') continue;
-        add(k, p.t, v?.[metric]);
+        if (!OG_PLATFORMS[k] || k === 'samp' || k === 'omp' || !v) continue;
+        add(k, 'players', p.t, v.players); add(k, 'servers', p.t, v.servers); add(k, 'slots', p.t, v.maxslots);
       }
     });
+    return Object.keys(OG_PLATFORMS).map(k => out[k]).filter(q => q && q.players.length >= 2);
+  }
+  const lastOf = (list) => (list.length ? list[list.length - 1] : null);
+  const meanOf = (list) => (list.length ? list.reduce((a, q) => a + q.y, 0) / list.length : null);
+  const named = (q) => `<i class="ck-key" style="--c:${CK.inMode(q.color)}"></i>${esc(q.label)}`;
+  const oneOf = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
 
-    const platforms = Object.keys(OG_PLATFORMS).filter(k => (pts[k] || []).length >= 2);
-    if (!platforms.length) {
-      destroy(canvasId);
-      if (noteEl) noteEl.textContent = og.length
-        ? 'Only one snapshot so far — the trend lines appear once there are at least two.'
-        : 'History populates hourly (and from the Internet Archive).';
+  // A platform's last 30 days, a point a day, drawn small for its row.
+  function spark(q) {
+    const end = lastOf(q.players).t, days = new Map();
+    for (const p of q.players) if (p.t > end - 30 * DAY_MS) { const k = Math.floor(p.t / DAY_MS), g = days.get(k) || { s: 0, n: 0 }; g.s += p.y; g.n++; days.set(k, g); }
+    const v = [...days].map(([k, g]) => [k, g.s / g.n]);
+    if (v.length < 3) return '';
+    const x0 = v[0][0], x1 = v[v.length - 1][0], top = Math.max(...v.map(d => d[1]), 1);
+    return `<svg class="ax-spark" viewBox="0 0 120 26" width="120" height="26" aria-hidden="true"><polyline points="${v.map(([k, y]) => `${((k - x0) / (x1 - x0) * 118 + 1).toFixed(1)},${(24 - y / top * 22).toFixed(1)}`).join(' ')}" fill="none" stroke="${CK.inMode(q.color)}" stroke-width="1.5"/></svg>`;
+  }
+
+  // Players by four-hour band of the reader's day, from the days recorded
+  // through the day (three snapshots or more), the last 60 days.
+  function throughTheDay(list) {
+    const T = CK.time, since = Date.now() - 60 * DAY_MS, per = new Map();
+    const dayKey = (t) => { const q = T.parts(t); return `${q.y}-${q.m}-${q.d}`; };
+    (_history || []).forEach((p) => { const t = Date.parse(p.t); if (t > since) per.set(dayKey(t), (per.get(dayKey(t)) || 0) + 1); });
+    const counts = Array(6).fill(0);
+    const rows = list.map((q) => {
+      const sum = Array(6).fill(0), n = Array(6).fill(0);
+      for (const p of q.players) if (p.t > since && (per.get(dayKey(p.t)) || 0) >= 3) { const b = Math.floor(T.parts(p.t).h / 4); sum[b] += p.y; n[b]++; }
+      n.forEach((c, i) => { counts[i] = Math.max(counts[i], c); });
+      const avg = sum.map((v, i) => (n[i] ? v / n[i] : null)), top = Math.max(...avg.filter(v => v != null), 0);
+      return { ...q, avg, top, best: avg.indexOf(top), low: Math.min(...avg.filter(v => v != null)) };
+    });
+    return { rows, counts, days: [...per.values()].filter(c => c >= 3).length, name: (b) => `${T.clock(b * 4)} to ${T.clock(b * 4 + 4)}`, short: (b) => T.band(b * 4, b * 4 + 4) };
+  }
+
+  function renderOtherGames(el) {
+    if (_otherHist == null) {
+      el.innerHTML = UI.emptyLine('Loading the platforms’ history…');
+      fetch('data/othergames-history.json').then(r => r.ok ? r.json() : { points: [] })
+        .then(o => { _otherHist = Array.isArray(o?.points) ? o.points : []; })
+        .catch(() => { _otherHist = []; })
+        .finally(() => { if (_activeTab === 'othergames') renderTab('othergames'); });
       return;
     }
-    const series = platforms.map(k => ({ key: k, label: OG_PLATFORMS[k].label, color: OG_PLATFORMS[k].color, points: pts[k] }));
-    lineChart(canvasId, series, { xLabel: 'Date', yLabel: metric === 'servers' ? 'Servers' : 'Players online', range: '1M' });
-    if (noteEl) noteEl.textContent = noteText;
+    if (_history == null) { el.innerHTML = UI.emptyLine('Loading the platforms’ history…'); return; }   // (drawn when it arrives)
+    const list = platformList();
+    if (!list.length) { el.innerHTML = UI.emptyLine('No platform has been recorded yet. Each is listed here once it has two snapshots.'); return; }
+    const by = measure('platforms'), T = CK.time, get = (k) => list.find(q => q.key === k);
+
+    // Each platform in one row: where it is, where it has come from.
+    const rows = list.map((q) => {
+      const now = lastOf(q.players), week = q.players.filter(p => p.t > now.t - 7 * DAY_MS), peak = q.players.reduce((a, p) => (p.y > a.y ? p : a));
+      const servers = lastOf(q.servers), live = _servers && (q.key === 'omp' || q.key === 'samp') ? _servers.filter(x => !!x.omp === (q.key === 'omp')) : null;
+      const slots = lastOf(q.slots) || null;
+      const change = Object.fromEntries([7, 30, 90, 180].map((d) => { const c = likeForLike(q.players, d); return [`c${d}`, c ? c.change : null]; }));
+      return { ...q, now: now.y, at: now.t, week: meanOf(week), peak: peak.y, peakAt: peak.t, nServers: servers ? servers.y : null, each: servers && servers.y ? meanOf(week) / servers.y : null,
+        nSlots: slots ? slots.y : live ? live.reduce((a, x) => a + (x.pm || 0), 0) : null, ...change };
+    });
+    rows.forEach((r) => { r.full = r.nSlots ? r.now / r.nSlots : null; });
+    const all = rows.reduce((a, r) => a + r.week, 0);
+    rows.forEach((r) => { r.share = r.week / all; });
+    const latest = Math.max(...rows.map(r => r.at)), day = throughTheDay(list);
+
+    // What the figures say, in a few sentences, each written from them.
+    const say = [], big = [...rows].sort((a, b) => b.week - a.week), sized = rows.filter(r => r.week >= 500);
+    const sa = rows.filter(r => r.game === 'GTA: San Andreas'), link = (id, text) => `<a href="#og-${id}" data-jump="og-${id}">${text}</a>`;
+    say.push(`<b>${esc(big[0].label)} is the largest single platform</b> over the last week, with ${fmt(Math.round(big[0].week))} players on average, ${UI.pct(big[0].share)} of everyone counted here. San Andreas, across ${oneOf(sa.map(r => r.label))}, holds ${UI.pct(sa.reduce((a, r) => a + r.share, 0))}. ${link('table', 'Side by side')}`);
+    const half = list.map(q => ({ q, c: likeForLike(q.players, 180) })).filter(x => x.c);
+    if (half.length === list.length) {
+      const part = (f) => half.filter(x => x.q.game === 'GTA: San Andreas').reduce((a, x) => a + x.c[f], 0) / half.reduce((a, x) => a + x.c[f], 0);
+      const was = part('then'), is = part('now');
+      if (Math.abs(is - was) >= 0.03) say.push(`<b>San Andreas has ${is > was ? 'gained' : 'lost'} ground</b>: ${(is * 100).toFixed(0)}% of players at the same hours of the day, against ${(was * 100).toFixed(0)}% six months ago. ${link('games', 'Share by game')}`);
+    }
+    const moved = sized.filter(r => r.c30 != null).sort((a, b) => b.c30 - a.c30);
+    if (moved.length > 1) {
+      const up = moved[0], down = moved[moved.length - 1];
+      say.push(`<b>${up.c30 > 0 ? `${esc(up.label)} is growing fastest` : 'No large platform is growing'}</b>: ${up.c30 > 0 ? `up ${UI.pct(up.c30)} in a month` : `the best, ${esc(up.label)}, is down ${UI.pct(-up.c30)} in a month`}${down.c30 < 0 && down !== up ? `, while ${esc(down.label)} is down ${UI.pct(-down.c30)}` : ''}. ${link('growth', 'Growth')}`);
+    }
+    const omp = get('omp'), samp = get('samp');
+    const ratio = omp && samp ? omp.players.map((p) => { const q = samp.players.find(x => x.t === p.t); return q ? { t: p.t, y: p.y / (p.y + q.y) * 100 } : null; }).filter(Boolean) : [];
+    const ratioS = omp && samp ? omp.servers.map((p) => { const q = samp.servers.find(x => x.t === p.t); return q ? { t: p.t, y: p.y / (p.y + q.y) * 100 } : null; }).filter(Boolean) : [];
+    if (ratio.length > 10) {
+      const end = lastOf(ratio).t, now7 = meanOf(ratio.filter(p => p.t > end - 7 * DAY_MS)), then = meanOf(ratio.filter(p => Math.abs(p.t - (end - 180 * DAY_MS)) < 7 * DAY_MS));
+      say.push(`<b>open.mp now carries ${now7.toFixed(0)}% of the players it shares with SA-MP</b>${then ? `, against ${then.toFixed(0)}% six months ago` : ''}, on ${lastOf(ratioS).y.toFixed(0)}% of the servers. ${link('move', 'SA-MP to open.mp')}`);
+    }
+    const crowd = rows.filter(r => r.each != null).sort((a, b) => b.each - a.each);
+    if (crowd.length > 1) say.push(`<b>${esc(crowd[0].label)} packs ${fmt(Math.round(crowd[0].each))} players onto each server</b>; ${oneOf(crowd.slice(1).filter(r => r.week >= 500).map(r => `${esc(r.label)} has ${UI.fmt(r.each)}`))}. ${link('servers', 'Players per server')}`);
+    const swing = day.rows.filter(r => r.top >= 500 && r.low > 0).sort((a, b) => b.top / b.low - a.top / a.low);
+    if (day.days >= 3 && swing.length) say.push(`<b>${esc(swing[0].label)} swings most through the day</b>: ${(swing[0].top / swing[0].low).toFixed(1)} times as many players at its busiest (${day.name(swing[0].best)}) as at its quietest. ${link('day', 'Through the day')}`);
+
+    const CH = (k, t, cls) => ({ k, t, num: true, cls, r: r => changeText(r[k]) });
+    el.innerHTML = `
+      <section class="ax-sec ax-brief"><div class="ax-head"><h4>In short</h4></div><ul>${say.map(t => `<li>${t}</li>`).join('')}</ul>
+        <p class="ax-note">SA-MP, open.mp, MTA:SA (San Andreas), RAGE:MP (GTA V) and VC:MP (Vice City), each from its own public server list. Latest snapshot ${esc(T.stamp(latest))}. alt:V and FiveM are asked too and will appear if their lists answer; GTA III and GTA IV have no live list.</p></section>
+      <div id="og-table">${UI.section('Platforms side by side', 'How large is each platform and which way is it going? A change compares a week with the week that ended that long before, over the same hours of the day.',
+        UI.table([
+          { k: 'label', t: 'Platform', r: named }, { k: 'game', t: 'Game', cls: 'ax-mid' },
+          { k: 'now', t: 'Players now', num: true, r: r => fmt(r.now) }, { k: 'week', t: '7-day average', num: true, r: r => fmt(Math.round(r.week)) }, { k: 'share', t: 'Share', num: true, cls: 'ax-opt', r: r => UI.pct(r.share), tip: 'Of the 7-day averages of every platform here.' },
+          CH('c7', '7-day change', 'ax-opt'), CH('c30', '30-day change'), CH('c90', '3-month change', 'ax-opt'), CH('c180', '6-month change'),
+          { t: 'Last 30 days', cls: 'ax-barcell ax-sparkcell', r: spark },
+          { k: 'peak', t: 'Highest recorded', num: true, cls: 'ax-opt', r: r => `${fmt(r.peak)} <span class="ax-dim">${esc(T.date(r.peakAt))}</span>` },
+        ], rows, { sortKey: 'week', label: 'Platforms side by side' }))}</div>
+      ${UI.section('Platforms now', 'Which platform is largest at the latest snapshot? One bar per game: San Andreas stacks SA-MP, open.mp and MTA:SA.',
+        UI.chart('og-bench', 220, 'Platforms compared'), measureSwitch('platforms'))}
+      ${UI.section('Platforms over time', `How has each platform moved? ${by === 'servers' ? 'Servers listed' : 'Players online'}, stacked to the total; View as shows them as lines, shares or bars.`,
+        UI.chart('og-players', 360, 'Platforms over time'))}
+      <div id="og-games">${UI.section('Share by game', 'Which game are people playing online? Each game’s share of the players on the platforms counted here.', UI.chart('og-share', 280, 'Share of players by game'))}</div>
+      <div id="og-growth">${UI.section('Growth from the same start', 'Who is growing, whatever their size? Every platform set to 100 at the first week recorded daily. Weekly averages of the night’s snapshots (midnight to 6 am GMT), the hours recorded all along.',
+        UI.chart('og-index', 300, 'Growth from the same start'))}</div>
+      <div id="og-move">${UI.section('SA-MP to open.mp', 'How far has the move gone? open.mp’s share of the players and of the servers the two have between them.', UI.chart('og-move-c', 280, 'open.mp’s share of SA-MP and open.mp together'))}</div>
+      <div id="og-servers">${UI.section('Players per server', 'A few crowded servers or many quiet ones? The 7-day average of players over the servers listed; slots where the list gives them.',
+        UI.table([
+          { k: 'label', t: 'Platform', r: named }, { k: 'nServers', t: 'Servers', num: true, r: r => fmt(r.nServers) }, { k: 'each', t: 'Players per server', num: true, r: r => UI.fmt(r.each, 1) },
+          { t: '', cls: 'ax-barcell', r: r => UI.bar(r.each / crowd[0].each) },
+          { k: 'nSlots', t: 'Slots', num: true, r: r => (r.nSlots ? fmt(r.nSlots) : '<span class="ax-dash">–</span>'), tip: 'MTA:SA’s list doesn’t give slots.' }, { k: 'full', t: 'Slots taken now', num: true, r: r => (r.full != null ? UI.pct(r.full) : '<span class="ax-dash">–</span>') },
+        ], rows, { sortKey: 'each', label: 'Players per server' }))}</div>
+      <div id="og-day">${UI.section('Through the day', `When is each platform busy? Average players in each four hours (${esc(T.label())}), as a share of the platform’s own busiest. From the ${day.days} days recorded three times or more; the last row counts the snapshots.`,
+        day.days >= 3 ? UI.heat('Platform', [...day.rows.map(r => r.label), 'Snapshots'], Array.from({ length: 6 }, (_, b) => day.short(b)), (i, j) => (i < day.rows.length ? (day.rows[i].avg[j] == null ? null : day.rows[i].avg[j] / day.rows[i].top) : day.counts[j]),
+          { label: 'Players through the day', total: 'Busiest average', byRow: true, last: (i) => (i < day.rows.length ? fmt(Math.round(day.rows[i].top)) : ''), format: (v, i) => (i < day.rows.length ? `${Math.round(v * 100)}%` : fmt(v)), plain: (i) => i >= day.rows.length })
+          : UI.emptyLine('Not enough days recorded through the day yet. It takes three.'))}</div>
+      <div id="og-record">${UI.section('What this rests on', 'How good is the data? Snapshots recorded per month. Compare months only where both are well covered; before June 2026 there is one every few weeks at best.', coverage(list))}</div>`;
+    UI.fill(el);
+    drawOtherGames(list, rows, by, ratio, ratioS);
+  }
+
+  // Snapshots per month, the last twelve months, and the first one.
+  function coverage(list) {
+    const T = CK.time, p = T.parts(Date.now()), months = Array.from({ length: 12 }, (_, i) => p.y * 12 + p.m - 12 + i);
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+    const of = list.map((q) => { const m = new Map(); for (const x of q.players) { const d = new Date(x.t), k = d.getUTCFullYear() * 12 + d.getUTCMonth(); m.set(k, (m.get(k) || 0) + 1); } return m; });
+    return UI.heat('Platform', list.map(q => q.label), months.map((k, i) => (i === 0 || k % 12 === 0 ? `${MON[k % 12]} ${Math.floor(k / 12)}` : MON[k % 12])), (i, j) => of[i].get(months[j]) || 0,
+      { label: 'Snapshots per month', total: 'First recorded', last: (i) => esc(T.date(list[i].players[0].t)) });
+  }
+
+  function drawOtherGames(list, rows, by, ratio, ratioS) {
+    const now = (k) => { const r = rows.find(q => q.key === k); return r ? (by === 'servers' ? r.nServers : r.now) || 0 : 0; };
+    const sa = list.filter(q => q.game === 'GTA: San Andreas'), others = list.filter(q => q.game !== 'GTA: San Andreas' && now(q.key) > 0);
+    const cats = [...(sa.length ? ['San Andreas'] : []), ...others.map(q => `${q.label}, ${q.game}`)];
+    const at = (cat, val) => cats.map(c => (c === cat ? val : 0));
+    stackedBar('og-bench', cats, [...sa.map(q => ({ key: q.key, label: q.label, color: q.color, data: at('San Andreas', now(q.key)) })),
+      ...others.map(q => ({ key: q.key, label: q.label, color: q.color, data: at(`${q.label}, ${q.game}`, now(q.key)) }))], { valueTitle: by === 'servers' ? 'Servers' : 'Players online' });
+    lineChart('og-players', list.map(q => ({ key: q.key, label: q.label, color: q.color, points: q[by === 'servers' ? 'servers' : 'players'] })), { yLabel: by === 'servers' ? 'Servers' : 'Players online', range: '1M', stack: true });
+
+    // By game: the platforms of one game added up, at the moments all of them have.
+    const games = [...new Set(list.map(q => q.game))].map((g) => {
+      const of = list.filter(q => q.game === g), maps = of.map(q => new Map(q.players.map(p => [p.t, p.y])));
+      return { g, color: g === 'GTA: San Andreas' ? KP.ember : of[0].color, points: [...maps[0].keys()].filter(t => maps.every(m => m.has(t))).map(t => ({ t, y: maps.reduce((a, m) => a + m.get(t), 0) })) };
+    }).filter(x => x.points.length > 1);
+    lineChart('og-share', games.map(x => ({ key: x.g, label: x.g.replace('GTA: ', ''), color: x.color, points: x.points })), { yLabel: 'Players online', range: '6M', stack: true, view: 'share' });
+
+    // Growth: each Monday's week, the night's snapshots (three or more), over the first such week.
+    const weekly = (q) => {
+      const m = new Map();
+      for (const p of q.players) { if (new Date(p.t).getUTCHours() >= 6) continue; const k = Math.floor((p.t / DAY_MS + 3) / 7), g = m.get(k) || { s: 0, n: 0 }; g.s += p.y; g.n++; m.set(k, g); }
+      const pts = [...m].filter(([, g]) => g.n >= 3).map(([k, g]) => ({ t: (k * 7 - 3) * DAY_MS, y: g.s / g.n }));
+      return pts.map(p => ({ t: p.t, y: p.y / pts[0].y * 100 }));
+    };
+    lineChart('og-index', list.filter(q => q.key !== 'vcmp').map(q => ({ key: q.key, label: q.label, color: q.color, points: weekly(q) })).filter(x => x.points.length > 2),
+      { yLabel: 'The first week is 100', range: 'All', defaults: { curve: 'straight', hoverTime: false, yFrom: 'fit' }, reference: 100, unit: 'weeks', presets: ['3M', '6M', 'All'] });
+    if (ratio.length > 2) lineChart('og-move-c', [{ key: 'players', label: 'Players', color: KP.violet, points: ratio }, { key: 'servers', label: 'Servers', color: KP.neutral, points: ratioS }],
+      { yLabel: 'open.mp’s share', range: 'All', valueFormat: v => `${Math.round(v * 10) / 10}%`, defaults: { yFrom: 'zero' } });
   }
 
   // ══ TAB: Genres and languages (was Server Analysis) ════════════════════════

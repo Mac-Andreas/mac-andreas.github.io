@@ -101,13 +101,16 @@
   // A heat table: rows by columns, each cell a figure on a ground that deepens
   // with it (the darkest is the largest cell). rows and cols are labels;
   // value(r, c) the figure; totals at the right.
-  function heat(corner, rows, cols, value, { label, total = 'All' } = {}) {
-    let max = 0;
-    rows.forEach((r, i) => cols.forEach((c, j) => { max = Math.max(max, +value(i, j) || 0); }));
-    const cell = (v) => `<td class="num ax-heat" style="--h:${max ? Math.round(Math.sqrt((+v || 0) / max) * 100) : 0}%">${v ? fmt(v) : '<span class="ax-dash">·</span>'}</td>`;
+  // opts: byRow (each row against its own largest), plain(i) (a row with no
+  // ground), format(v, i), last(i) (the last column's cell, else the row's sum).
+  function heat(corner, rows, cols, value, { label, total = 'All', byRow, plain, format, last } = {}) {
+    const top = (i) => Math.max(0, ...cols.map((c, j) => +value(i, j) || 0));
+    const max = Math.max(0, ...rows.map((r, i) => (plain && plain(i) ? 0 : top(i))));
+    const cell = (v, i, most) => (plain && plain(i) ? `<td class="num ax-dim">${v ? (format ? format(v, i) : fmt(v)) : '–'}</td>`
+      : `<td class="num ax-heat" style="--h:${most ? Math.round(Math.sqrt((+v || 0) / most) * 100) : 0}%">${v ? (format ? format(v, i) : fmt(v)) : '<span class="ax-dash">–</span>'}</td>`);
     return `<div class="ax-tw"><div class="ax-scroll" tabindex="0" role="region" aria-label="${esc(label || corner)}"><table class="ax-table ax-heat-table">
       <thead><tr><th scope="col">${esc(corner)}</th>${cols.map(c => `<th scope="col" class="num">${esc(c)}</th>`).join('')}<th scope="col" class="num">${esc(total)}</th></tr></thead>
-      <tbody>${rows.map((r, i) => `<tr><th scope="row">${esc(r)}</th>${cols.map((c, j) => cell(value(i, j))).join('')}<td class="num">${fmt(cols.reduce((a, c, j) => a + (+value(i, j) || 0), 0))}</td></tr>`).join('')}</tbody></table></div></div>`;
+      <tbody>${rows.map((r, i) => `<tr><th scope="row">${esc(r)}</th>${cols.map((c, j) => cell(value(i, j), i, byRow ? top(i) : max)).join('')}<td class="num">${last ? last(i) : fmt(cols.reduce((a, c, j) => a + (+value(i, j) || 0), 0))}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
 
   window.MAUI = { esc, has, fmt, pct, stats, section, emptyLine, chart, bar, seg, search, table, fill, heat };

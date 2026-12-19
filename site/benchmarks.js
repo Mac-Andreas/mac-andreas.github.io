@@ -99,12 +99,50 @@
   };
   const gpuText = (r) => (has(r.gpu_cores) ? `${fmt(r.gpu_cores)}-core GPU` : '—');
   const quiet = (text) => (text === '—' ? '<span class="ax-dash">—</span>' : esc(text));
-  // The app's version as the app shows it; only a build number: "Build N".
+  // The app's version as the app shows it ("1.27.10"), worked out from its
+  // build number: the public app repository's VERSIONS lists the build each
+  // minor and major version starts at; every build after it is a fix. The
+  // file not read: "Build N".
+  let starts = [];
+  const readVersions = (text) => {
+    let major = 0, minor = 0;
+    starts = String(text || '').split('\n').map(l => /^(\d+)\s+(major|minor)\b/.exec(l)).filter(Boolean).map(([, at, kind]) => {
+      if (kind === 'major') { major++; minor = 0; } else minor++;
+      return { at: +at, major, minor };
+    });
+  };
+  const verOf = (build) => {
+    const b = +build, v = starts.filter(x => x.at <= b).pop();
+    return v ? `${v.major}.${v.minor}.${b - v.at}` : `Build ${build}`;
+  };
   const verText = (r) => {
     const v = r.version ?? r.app_version;
-    if (v != null && v !== '') return has(r.build) ? `${v} (${r.build})` : String(v);
-    return has(r.build) ? `Build ${r.build}` : '—';
+    return v != null && v !== '' ? String(v) : has(r.build) ? verOf(r.build) : '—';
   };
+
+  // ── the last test, and figures that belong together ────────────────────────
+  // last_sessions (the stats' summary) gives each chip its last session's day
+  // and build, and the lows and highs from sessions that sent all of them.
+  // Without it: the newest version running on the chip, no day; and the lows
+  // and highs left out where they contradict the rest (a highest second under
+  // the median, a slowest tenth under the 1% low: taken from other sessions).
+  const LOWS = ['fps_p10', 'fps_p01', 'fps_min', 'fps_max'];
+  const clash = (r) => (has(r.fps_max) && has(r.fps_median) && +r.fps_max < +r.fps_median) || (has(r.fps_p10) && has(r.fps_p1) && +r.fps_p10 < +r.fps_p1);
+  const mixed = (d) => rows((d.chips || {}).by_chip).some(clash);
+  function withLast(d, row, kind) {
+    const chip = row.chip ?? row.name, same = (x) => x.chip === chip && (kind === 'chip' || String(x.memory_gb) === String(row.memory_gb));
+    const hit = rows((d.last_sessions || {})[kind === 'chip' ? 'by_chip' : 'by_chip_memory']).find(same);
+    const out = { ...row };
+    if (hit) {
+      out.last_day = hit.last_day; out.last_build = hit.last_build; out.full_sessions = hit.full_sessions;
+      for (const k of LOWS) out[k] = has(hit[k.replace('fps', 'full')]) ? +hit[k.replace('fps', 'full')] : null;
+    } else {
+      const builds = rows((d.machines || {}).macs).filter(same).map(m => +m.build).filter(Number.isFinite);
+      out.last_build = builds.length ? Math.max(...builds) : null;
+    }
+    if (clash(out)) for (const k of LOWS) out[k] = null;
+    return out;
+  }
 
   // What each frame-rate figure is (a header's hover; said once on Overview).
   const TIP = {
@@ -131,10 +169,13 @@
     chip: { k: 'chip', t: 'Chip', r: r => esc(chipShort(r.chip ?? r.name)) },
     cpu: { k: 'cpu_cores', t: 'CPU', r: r => quiet(cpuText(r)) },
     gpu: { k: 'gpu_cores', t: 'GPU', r: r => quiet(gpuText(r)) },
+    version: { k: 'last_build', t: 'App version', num: true, r: r => (has(r.last_build) ? esc(verOf(r.last_build)) : '<span class="ax-dash">—</span>'),
+      tip: 'The version of MacAndreas last tested on it; until that is reported, the newest one running on it.' },
+    last: { k: 'last_day', t: 'Last test', num: true, r: r => (r.last_day ? esc(dayText(r.last_day)) : '<span class="ax-dash">—</span>'), tip: 'The day of its last session (GMT).' },
     mem: { k: 'memory_gb', t: 'Unified memory', num: true, r: r => esc(memText(r.memory_gb)) },
   };
   // Only the columns some row has a figure for (the rest would be dashes).
-  const present = (list, cols) => cols.filter(c => !c.k || !/^fps_/.test(c.k) || list.some(r => has(r[c.k])));
+  const present = (list, cols) => cols.filter(c => !c.k || !/^(fps_|last_)/.test(c.k) || list.some(r => r[c.k] != null && r[c.k] !== ''));
 
   // ── frames per second by group: bars, a group a chip, a bar a measure ───────
   // (one neutral ink, full to faint: the average, then its lows)
@@ -275,10 +316,10 @@
   const any = (d) => !!(d.usage || {}).installs;
 
   const macs = (d) => rows((d.machines || {}).macs).map(m => withCores(d, m, 'mac'));
-  const chipGroups = (d) => rows((d.chips || {}).by_chip_memory).map(r => withCores(d, r, 'chip_memory'));
+  const chipGroups = (d) => rows((d.chips || {}).by_chip_memory).map(r => withLast(d, withCores(d, r, 'chip_memory'), 'chip_memory'));
   const chipRows = (d) => {
     const list = rows((d.chips || {}).by_chip);
-    return (list.length ? list : rows((d.performance || {}).by_chip).map(r => ({ ...r, chip: r.name }))).map(r => withCores(d, r, 'chip'));
+    return (list.length ? list : rows((d.performance || {}).by_chip).map(r => ({ ...r, chip: r.name }))).map(r => withLast(d, withCores(d, r, 'chip'), 'chip'));
   };
   const passes = (r) => (state.family === 'all' || family(r.chip) === state.family)
     && (state.memory === 'all' || String(r.memory_gb) === state.memory);
@@ -329,7 +370,7 @@
   const DIMS = {
     by_chip: ['By chip', (n) => chipShort(n)],
     by_memory_gb: ['By unified memory', (n) => (has(n) ? `${n} GB` : n)],
-    by_build: ['By app build', (n) => (has(n) ? `Build ${n}` : n)],
+    by_build: ['By app version', (n) => (has(n) ? verOf(n) : n)],
     by_resolution: ['By resolution'],
     by_render_scale: ['By render scale', (n) => (has(n) ? `${fmt(n * 100)}%` : n)],
     by_msaa: ['By anti-aliasing (MSAA)', (n) => (has(n) ? (+n ? `${n}×` : 'Off') : n)],
@@ -371,12 +412,12 @@
           [fmt(u.installs), 'Macs sharing', has(u.installs_7d) ? `${fmt(u.installs_7d)} active in the last 7 days` : ''],
           [fmt(perf.sessions), 'Game sessions', has(u.launches) ? `${fmt(u.launches)} launches of the app` : ''],
           [fmt(perf.play_hours, 1), 'Hours played', 'in the game'],
-          [has(perf.fps_median) ? `${fps(perf.fps_median)} fps` : '—', 'Typical frame rate', has(perf.fps_p10) ? `median session; slowest tenth ${fps(perf.fps_p10)} fps` : 'median session'],
+          [has(perf.fps_median) ? `${fps(perf.fps_median)} fps` : '—', 'Typical frame rate', has(perf.fps_p10) && !mixed(d) ? `median session; slowest tenth ${fps(perf.fps_p10)} fps` : 'median session'],
           [pct(perf.crash_rate), 'Crash rate', has(lost) ? `${fmt(lost)} of ${fmt(perf.sessions)} sessions` : 'of all sessions'],
           [mins(rc.median_minutes), 'Typical compile time', has(rc.ok) ? `median of ${plural(rc.ok, 'recompile')}` : ''],
         ])}
         ${section('Frame rates by kind of Mac', 'Each chip and unified memory size, with its sessions and frames per second (fps).',
-          table(present(groups, [C.chip, C.cpu, C.gpu, C.mem, C.macs, C.sessions, C.median, C.p1, C.crash]), groups,
+          table(present(groups, [C.chip, C.cpu, C.gpu, C.mem, C.macs, C.sessions, C.median, C.p1, C.crash, C.version, C.last]), groups,
             { sortKey: 'sessions', label: 'Frame rates by chip and unified memory', empty: 'No Mac has played a session yet. Each chip and unified memory size will be listed here with its frame rates.' }))}
         <p class="ax-note ax-key">Average fps is over all the seconds played; the median is the middle session. The 1% low is the frame rate in the slowest 1% of the seconds played, so 99% ran faster: it shows stutter that an average hides. The crash rate is the share of sessions that did not end by the player quitting.</p>`;
     },
@@ -395,15 +436,15 @@
             ${fact('macOS', sel.macos || '—')}${fact('App version', verText(sel))}
             ${fact('Days active', fmt(sel.days_active))}${fact('App launches', fmt(sel.launches))}
             ${fact('Game sessions', fmt(sel.sessions))}${fact('Hours played', fmt(sel.play_hours, 1))}
-            ${fact('Average fps', fps(sel.fps_avg))}${fact('Median fps', fps(sel.fps_median))}${fact('Slowest tenth', fps(sel.fps_p10))}
-            ${fact('1% low', fps(sel.fps_p1))}${fact('0.1% low', fps(sel.fps_p01))}${fact('Lowest second', fmt(sel.fps_min))}${fact('Highest second', fmt(sel.fps_max))}
+            ${fact('Average fps', fps(sel.fps_avg))}${fact('Median fps', fps(sel.fps_median))}${clash(sel) ? '' : fact('Slowest tenth', fps(sel.fps_p10))}
+            ${fact('1% low', fps(sel.fps_p1))}${clash(sel) ? '' : `${fact('0.1% low', fps(sel.fps_p01))}${fact('Lowest second', fmt(sel.fps_min))}${fact('Highest second', fmt(sel.fps_max))}`}
             ${fact('Crash rate', pct(sel.crash_rate))}
             ${fact('Recompiles', has(sel.recompiles) ? `${fmt(sel.recompiles_ok)} of ${fmt(sel.recompiles)} finished` : '—')}${has(sel.fastest_recompile_minutes) ? fact('Shortest compile', mins(sel.fastest_recompile_minutes)) : fact('Typical compile time', mins(sel.recompile_minutes))}
           </dl></div>`
         : state.find && state.find.length >= 5 ? emptyLine(`No Mac with the code ${state.find} has reported in the last ${d.days || 90} days.`) : '';
       el.innerHTML = `${filtersHtml(d)}
         ${section('By chip and unified memory', 'Macs of the same kind, counted together.',
-          table(present(groups, [C.chip, C.cpu, C.gpu, C.mem, C.macs, C.sessions, C.hours, C.avg, C.median, C.p1, C.crash]), groups,
+          table(present(groups, [C.chip, C.cpu, C.gpu, C.mem, C.macs, C.sessions, C.hours, C.avg, C.median, C.p1, C.crash, C.version, C.last]), groups,
             { sortKey: 'sessions', label: 'Macs by chip and unified memory', empty: 'No kind of Mac matches these filters.' }))}
         ${section(`Macs reporting`, `${shown.length === all.length ? plural(all.length, 'Mac') : `${fmt(shown.length)} of ${plural(all.length, 'Mac')}`}, each under a code made one way from its install id: it can’t be turned back into it. MacAndreas shows a Mac its own code in App Settings, under Privacy. Choose a code for every figure that Mac has sent.`,
           `${detail}${!d.machines ? emptyLine('Each Mac’s own row will appear here with the next refresh of the stats.')
@@ -421,7 +462,7 @@
 
     // Frames per second by chip, then by build and by every setting listed.
     performance(el, d) {
-      if (!any(d)) return none(el, d, 'Frame rates by chip, by app build and by graphics setting will appear here.');
+      if (!any(d)) return none(el, d, 'Frame rates by chip, by app version and by graphics setting will appear here.');
       const perf = d.performance || {};
       const by = state.fpsBy === 'chip_memory' ? chipGroups(d) : chipRows(d);
       const measures = MEASURES.filter(m => by.some(r => has(r[m.key])));
@@ -433,26 +474,26 @@
         const list = rows(perf[k]), name = dimNamer(k, list);
         return section(dimTitle(k), '', table(present(list, [
           { k: 'name', t: dimTitle(k).replace(/^By /, '').replace(/^./, c => c.toUpperCase()), r: r => esc(name(r.name)) },
-          C.macs, C.sessions, C.hours, C.avg, C.median, C.p10, C.p1, C.p01, C.crash,
+          C.macs, C.sessions, C.hours, C.avg, C.median, ...(mixed(d) ? [] : [C.p10]), C.p1, C.p01, C.crash,
         ]), list, { sortKey: 'sessions', label: dimTitle(k) }));
       };
       el.innerHTML = `
         ${stats([
           [has(perf.fps_median) ? `${fps(perf.fps_median)} fps` : '—', 'Median frame rate', 'the middle session, all Macs'],
-          [has(perf.fps_p10) ? `${fps(perf.fps_p10)} fps` : '—', 'Slowest tenth', 'the frame rate in the slowest tenth of seconds'],
+          ...(has(perf.fps_p10) && !mixed(d) ? [[`${fps(perf.fps_p10)} fps`, 'Slowest tenth', 'the frame rate in the slowest tenth of seconds']] : []),
           [pct(perf.crash_rate), 'Crash rate', `of ${plural(perf.sessions, 'session')}`],
           [fmt(perf.play_hours, 1), 'Hours played', `on ${plural(perf.installs, 'Mac')}`],
         ])}
         ${section('Frames per second by chip', 'Sessions played for a minute or more. Hover a column’s title in the table for what it measures.',
           `${charted.length ? `${legend('bench-fps-chips', measures)}${chart('bench-fps-chips', Math.max(140, charted.length * (measures.length * 18 + 18) + 64), 'Frames per second by chip')}` : ''}
-          ${table(present(by, [C.chip, C.cpu, C.gpu, ...(state.fpsBy === 'chip_memory' ? [C.mem] : []), C.macs, C.sessions, C.hours, C.avg, C.median, C.p10, C.p1, C.p01, C.min, C.max, C.crash]), by,
+          ${table(present(by, [C.chip, C.cpu, C.gpu, ...(state.fpsBy === 'chip_memory' ? [C.mem] : []), C.macs, C.sessions, C.hours, C.avg, C.median, C.p10, C.p1, C.p01, C.min, C.max, C.crash, C.version, C.last]), by,
             { sortKey: 'sessions', label: 'Frames per second by chip', empty: 'No sessions have been played yet. Each chip will be listed here with its frame rates.' })}`,
           `<span class="seg" role="group" aria-label="Rows" data-p="fpsBy">
               <button type="button" data-v="chip" aria-pressed="${state.fpsBy === 'chip'}">Chip</button>
               <button type="button" data-v="chip_memory" aria-pressed="${state.fpsBy === 'chip_memory'}">Chip and unified memory</button></span>`)}
         ${Array.isArray(perf.by_memory_gb) ? dimTable('by_memory_gb') : ''}
-        ${keys.length ? `<h4 class="ax-group">By app build and graphics setting</h4>
-          <p class="ax-note">The same sessions, split by the build of the app that made the game and by each setting it was played with. “Not reported” is from builds that did not send that setting yet.</p>` : ''}
+        ${keys.length ? `<h4 class="ax-group">By app version and graphics setting</h4>
+          <p class="ax-note">The same sessions, split by the version of the app that made the game and by each setting it was played with. “Not reported” is from versions that did not send that setting yet.</p>` : ''}
         ${keys.map(dimTable).join('')}
         ${section('How sessions ended', '', table([
           { k: 'name', t: 'Ending' }, C.sessions,
@@ -684,7 +725,9 @@
   const toolsTabs = toolsRoot ? tabbed(toolsRoot, 'tools', 'tools-panels', toolsDrawers) : null;
 
   // ── start ──────────────────────────────────────────────────────────────────
-  Promise.all([load('data/app-analytics.json'), load('data/omp-analytics.json')]).then(([a, omp]) => {
+  // (the versions: from the app's public repository, waited for at most two seconds)
+  const versions = Promise.race([fetch('https://raw.githubusercontent.com/Mac-Andreas/app/main/VERSIONS').then(r => (r.ok ? r.text() : '')).then(readVersions).catch(() => {}), new Promise(r => setTimeout(r, 2000))]);
+  Promise.all([load('data/app-analytics.json'), load('data/omp-analytics.json'), versions]).then(([a, omp]) => {
     app = a;
     if (appTabs) {
       if (a) appTabs.setData(a, picked ? 'macs' : null); else appTabs.fail('The MacAndreas totals could not be loaded. Try again in a moment.');

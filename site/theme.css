@@ -791,3 +791,19 @@ html[data-images="hide"] :is(img, picture, video, iframe) { visibility: hidden !
 .geo-popup-row b { color: var(--text) !important; font-weight: 500; font-variant-numeric: tabular-nums; }
 #geo-tables { margin-top: 40px; }
 
+/* Garage: each card's facts on its last two lines, when it changed under them. */
+#repos-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)) !important; }
+.repo-card { display: flex !important; flex-direction: column; }
+.repo-card .desc { -webkit-line-clamp: 3 !important; min-height: 0 !important; margin-bottom: 0 !important; flex: 0 0 auto; }
+.repo-card .stat-row { margin: auto 0 0 !important; padding-top: 20px; row-gap: 6px !important; }
+.repo-card .stat-row :is(.lang, .star, .fork, .lic, .upd) { font: 400 13px/1.4 var(--font-body) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--muted) !important; opacity: 1; }
+.repo-card .stat-row .upd { flex: 1 0 100%; margin-left: 0 !important; color: var(--faint) !important; }
+/* Privacy and Legal: three in a row, the last one two wide, so five fill two rows. */
+.legal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+.legal-grid > :last-child { grid-column: 2 / span 2; }
+#privacy .legal-grid > :nth-child(4) { grid-column: span 2; }
+#privacy .legal-grid > :last-child { grid-column: auto; }
+.legal-intro { max-width: 92ch !important; text-wrap: pretty; }
+@media (max-width: 1100px) { .legal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } .legal-grid > :last-child, #privacy .legal-grid > :last-child { grid-column: 1 / -1; } #privacy .legal-grid > :nth-child(4) { grid-column: auto; } }
+@media (max-width: 700px) { .legal-grid { grid-template-columns: minmax(0, 1fr) !important; } }
+@container (max-width: 1000px) { .ax-low { display: none; } }

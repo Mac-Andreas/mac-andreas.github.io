@@ -20,10 +20,13 @@
 ```
 index.html                  Main site (single-page, section-based)
 site/
-  chart-kit.js              Shared chart layer: per-chart Customize + Export,
-                            type chips and date-range slider on time series
+  chart-kit.js              Shared chart layer: settings, expand, export, views
+                            over time, the clock and zone every time is written in
+  ui.js                     Shared parts of the Analytics pages (sections, tables, heat tables)
+  settings.js               The Settings window: look, accessibility, date and time
   analytics.js              Analytics' panes (left) and their links: #analytics-app, -tools,
-                            -players; old #dashboard and #benchmarks links land on them
+                            -players; old #dashboard and #benchmarks links land on them;
+                            "On this page" under them
   servers.js                Playerbase pane: data + tabs (api.open.mp, history files)
   benchmarks.js             MacAndreas App and open.mp Launcher panes
                             (data/app-analytics.json, data/omp-analytics.json);
@@ -49,14 +52,25 @@ assets/
 
 Every chart goes through `site/chart-kit.js`, which gives it:
 
-- **Customize** (sliders icon): sort, show/hide categories, line type / stroke /
-  width / points / fill, date + time on hover, axis position (X top/bottom,
-  Y left/right), show/hide dates and axis labels, axis titles, grid lines,
-  diagonal labels, weekday above the date, colour theme, background / grid /
-  text / axis colours and every line, bar or slice colour.
-- **Export** (download icon): PNG with the chart background, or transparent.
-- **Time-series lines** also get type chips (click = show/hide, Alt/⌥-click =
-  only that one, hover = highlight) and a date-range slider with 1D…All presets.
+- **Settings** (sliders icon), in tabs: View (view as, order, what is shown),
+  Range (a slider for any dates), Lines or Bars, Axes, Colours.
+- **Expand** (corners icon): the chart across the window, with a table of each
+  series' latest, average, highest and lowest.
+- **Export** (download icon): PNG with or without its background, or the
+  figures shown as CSV.
+- **Charts over time** also get type chips (click = show/hide, Alt/⌥-click =
+  only that one, hover = highlight), 1D…All presets and **View as**: stacked
+  area (the default where the series add up), share of the total, lines,
+  stacked or grouped bars. Past 45 days a point is a day's average. A single
+  line over 80 days or more is coloured by its trend.
+
+Times follow Settings → Date and time: the zone, and a 12-hour or 24-hour clock
+(the browser's own by default, else its region's, else 24-hour).
+
+**Like for like.** Until 5 December 2026 each day was recorded once, soon after
+midnight GMT; since then several times a day, and afternoons are far busier. So
+every change shown (Trends' cards, Month by month, Benchmarking) compares the
+same hours of the day: `likeForLike` and `sameBands` in `site/servers.js`.
 
 Appearance choices persist per chart in `localStorage`; the date window resets to
 the chart's default on each visit (Trends: 1 week, other time charts: 1 month).

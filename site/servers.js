@@ -403,7 +403,7 @@
           { k: 'genre', t: 'Genre' }, { k: 'lang', t: 'Language' },
           { k: 'pc', t: 'Players', num: true, r: r => fmt(r.pc) }, { k: 'pm', t: 'Slots', num: true, r: r => fmt(r.pm) },
           { k: 'fill', t: 'Full', num: true, r: r => UI.pct(r.fill) },
-          { k: 'platform', t: 'Platform' }, { k: 'version', t: 'Version', r: r => `<span class="ax-code">${esc(r.version)}</span>` },
+          { k: 'platform', t: 'Platform' }, { k: 'version', t: 'Version', cls: 'ax-low', r: r => `<span class="ax-code">${esc(r.version)}</span>` },
           { k: 'share', t: 'Share of players', num: true, r: r => UI.pct(r.share) },
         ], list, { sortKey: 'pc', limit: 25, label: 'Servers', search: r => `${r.name} ${r.gm} ${r.genre} ${r.lang} ${r.langRaw} ${r.platform} ${r.version} ${r.ip}` }),
         UI.search('Search servers', 'Search servers'))}`;
@@ -468,7 +468,7 @@
 
     if (pts.length < 2) {
       const k = document.getElementById('trend-kpis'); if (k) k.innerHTML = '';
-      if (note) note.textContent = 'Not enough history in this range yet — it fills in as hourly snapshots accumulate.';
+      if (note) note.textContent = 'Not enough recorded in this range yet. It fills in as snapshots are taken.';
       return;
     }
 
@@ -1107,10 +1107,9 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
     const heights = { Compact: 720, Standard: 1000, Tall: 1400 };
     el.innerHTML = `
       <p class="dash-note">
-        Put this <strong>live</strong> dashboard on your own site or forum. The embed shows
-        every tab of this pane — live
-        open.mp + SA-MP data, refreshed in the visitor’s browser. Pick a height, copy the
-        snippet, and paste it into any HTML page.
+        Put this <strong>live</strong> dashboard on your own site or forum. It shows every
+        tab of this pane, with live open.mp and SA-MP data fetched by the visitor’s browser. Pick a
+        height, copy the snippet and paste it into any HTML page.
       </p>
       <div class="chart-panel">
         <div class="chart-toolbar"><h3>Embed <span class="dim">snippet</span> ${tip('Standard HTML <iframe>. It loads this dashboard in “embed” mode (no site header/footer). Width is responsive; choose a height that fits your layout.')}</h3>
@@ -1136,7 +1135,11 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
     let height = heights.Standard;
     const refresh = () => {
       codeEl.value = iframeSnippet(height);
-      preview.src = previewURL();   // preview the CURRENT build (local/fork-safe)
+      // (the CURRENT build; loading it must not move this page: a frame that
+      // opens on a #place scrolls its page to itself)
+      const y = scrollY, stay = () => { if (Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' }); };
+      preview.addEventListener('load', () => { stay(); setTimeout(stay, 150); setTimeout(stay, 700); }, { once: true });
+      preview.src = previewURL();
       openLink.href = previewURL();
     };
     refresh();

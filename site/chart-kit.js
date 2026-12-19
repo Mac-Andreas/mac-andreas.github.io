@@ -214,6 +214,11 @@
       } else if (len <= 8.5 * DAY) {
         kind = 'weekday';
         const step = len / DAY <= fit(40) ? 1 : 2;
+        // (the first day, begun before the range: named at the range's start, when
+        // there is room before the next day's tick: else its name was missing,
+        // "Sun Mon … Fri" for a week from a Saturday)
+        const next = at(p0.y, p0.m, p0.d + 1);
+        if (at(p0.y, p0.m, p0.d) < min && (next - min) / len >= 0.07) put(min, p0.wd);
         for (let d = 0, t; (t = at(p0.y, p0.m, p0.d + d)) <= max; d += step) put(t, parts(t).wd);
       } else if (len <= 45 * DAY) {
         kind = 'day';

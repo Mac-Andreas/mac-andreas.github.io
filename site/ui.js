@@ -35,6 +35,8 @@
   //   limit           the first rows, and a "Show all" button on the title's line
   //   search(row)     the text a row is found by (with a search box in the part's controls)
   //   rowAttrs(row), label, empty
+  // (cls ax-opt: a column left out where the table is as narrow as a phone)
+  const classOf = (c) => (c.num || c.cls ? ` class="${[c.num ? 'num' : '', c.cls || ''].join(' ').trim()}"` : '');
   const jobs = new Map();
   let seq = 0;
   function table(cols, list, opts = {}) {
@@ -66,13 +68,13 @@
         });
         const shown = all ? sorted : sorted.slice(0, opts.limit);
         tableEl.innerHTML = `<thead><tr>${cols.map((c) => {
-          const cls = c.num ? ' class="num"' : '';
+          const cls = classOf(c);
           if (!c.t) return `<th${cls} aria-hidden="true"></th>`;
           if (c.k == null) return `<th${cls} scope="col">${esc(c.t)}</th>`;
           const sort = c.k === key ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : '';
           return `<th${cls} scope="col"${sort}><button type="button" data-k="${esc(c.k)}"${c.tip ? ` title="${esc(c.tip)}"` : ''}>${esc(c.t)}</button></th>`;
         }).join('')}</tr></thead><tbody>${shown.map(r => `<tr ${opts.rowAttrs ? opts.rowAttrs(r) : ''}>${cols.map((c) =>
-          `<td${c.num ? ' class="num"' : c.cls ? ` class="${c.cls}"` : ''}>${c.r ? c.r(r) : esc(r[c.k] ?? '—')}</td>`).join('')}</tr>`).join('')
+          `<td${classOf(c)}>${c.r ? c.r(r) : esc(r[c.k] ?? '—')}</td>`).join('')}</tr>`).join('')
           || `<tr><td colspan="${cols.length}" class="ax-none">Nothing matches “${esc(query)}”.</td></tr>`}</tbody>`;
         if (opts.limit && (found.length > opts.limit || more)) {
           if (!more) {

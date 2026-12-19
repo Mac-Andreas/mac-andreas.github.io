@@ -108,7 +108,7 @@
 
   // What each frame-rate figure is (a header's hover; said once on Overview).
   const TIP = {
-    fps_avg: 'Frames a second over all the seconds played.',
+    fps_avg: 'Frames per second over all the seconds played.',
     fps_median: 'The middle session: half ran faster, half slower.',
     fps_p10: 'The frame rate in the slowest tenth of the seconds played.',
     fps_p1: '1% low: the frame rate in the slowest 1% of the seconds played; 99% ran faster.',
@@ -136,7 +136,7 @@
   // Only the columns some row has a figure for (the rest would be dashes).
   const present = (list, cols) => cols.filter(c => !c.k || !/^fps_/.test(c.k) || list.some(r => has(r[c.k])));
 
-  // ── frames a second by group: bars, a group a chip, a bar a measure ───────
+  // ── frames per second by group: bars, a group a chip, a bar a measure ───────
   // (one neutral ink, full to faint: the average, then its lows)
   const MEASURES = [
     { key: 'fps_avg', label: 'Average' }, { key: 'fps_median', label: 'Median' },
@@ -161,7 +161,7 @@
         interaction: { mode: 'nearest', axis: 'y', intersect: false },
         scales: {
           x: { beginAtZero: true, grid: { color: P.grid }, border: { color: P.grid }, ticks: { color: P.axis, font: { size: 11 } },
-               title: { display: true, text: 'Frames a second', color: P.axis, font: { size: 11, weight: '500' } } },
+               title: { display: true, text: 'Frames per second', color: P.axis, font: { size: 11, weight: '500' } } },
           y: { grid: { display: false }, border: { color: P.grid }, ticks: { color: P.ink, font: { size: 12 } } },
         },
         plugins: {
@@ -375,7 +375,7 @@
           [pct(perf.crash_rate), 'Crash rate', has(lost) ? `${fmt(lost)} of ${fmt(perf.sessions)} sessions` : 'of all sessions'],
           [mins(rc.median_minutes), 'Typical compile time', has(rc.ok) ? `median of ${plural(rc.ok, 'recompile')}` : ''],
         ])}
-        ${section('Frame rates by kind of Mac', 'Each chip and unified memory size, with its sessions and frames a second (fps).',
+        ${section('Frame rates by kind of Mac', 'Each chip and unified memory size, with its sessions and frames per second (fps).',
           table(present(groups, [C.chip, C.cpu, C.gpu, C.mem, C.macs, C.sessions, C.median, C.p1, C.crash]), groups,
             { sortKey: 'sessions', label: 'Frame rates by chip and unified memory', empty: 'No Mac has played a session yet. Each chip and unified memory size will be listed here with its frame rates.' }))}
         <p class="ax-note ax-key">Average fps is over all the seconds played; the median is the middle session. The 1% low is the frame rate in the slowest 1% of the seconds played, so 99% ran faster: it shows stutter that an average hides. The crash rate is the share of sessions that did not end by the player quitting.</p>`;
@@ -419,7 +419,7 @@
       el.onclick = (e) => { const b = e.target.closest('.ax-link[data-code]'); if (b) pick(b.dataset.code); };
     },
 
-    // Frames a second by chip, then by build and by every setting listed.
+    // Frames per second by chip, then by build and by every setting listed.
     performance(el, d) {
       if (!any(d)) return none(el, d, 'Frame rates by chip, by app build and by graphics setting will appear here.');
       const perf = d.performance || {};
@@ -443,10 +443,10 @@
           [pct(perf.crash_rate), 'Crash rate', `of ${plural(perf.sessions, 'session')}`],
           [fmt(perf.play_hours, 1), 'Hours played', `on ${plural(perf.installs, 'Mac')}`],
         ])}
-        ${section('Frames a second by chip', 'Sessions played for a minute or more. Hover a column’s title in the table for what it measures.',
-          `${charted.length ? `${legend('bench-fps-chips', measures)}${chart('bench-fps-chips', Math.max(140, charted.length * (measures.length * 18 + 18) + 64), 'Frames a second by chip')}` : ''}
+        ${section('Frames per second by chip', 'Sessions played for a minute or more. Hover a column’s title in the table for what it measures.',
+          `${charted.length ? `${legend('bench-fps-chips', measures)}${chart('bench-fps-chips', Math.max(140, charted.length * (measures.length * 18 + 18) + 64), 'Frames per second by chip')}` : ''}
           ${table(present(by, [C.chip, C.cpu, C.gpu, ...(state.fpsBy === 'chip_memory' ? [C.mem] : []), C.macs, C.sessions, C.hours, C.avg, C.median, C.p10, C.p1, C.p01, C.min, C.max, C.crash]), by,
-            { sortKey: 'sessions', label: 'Frames a second by chip', empty: 'No sessions have been played yet. Each chip will be listed here with its frame rates.' })}`,
+            { sortKey: 'sessions', label: 'Frames per second by chip', empty: 'No sessions have been played yet. Each chip will be listed here with its frame rates.' })}`,
           `<span class="seg" role="group" aria-label="Rows" data-p="fpsBy">
               <button type="button" data-v="chip" aria-pressed="${state.fpsBy === 'chip'}">Chip</button>
               <button type="button" data-v="chip_memory" aria-pressed="${state.fpsBy === 'chip_memory'}">Chip and unified memory</button></span>`)}
@@ -528,7 +528,7 @@
       el.innerHTML = `
         ${stats([
           [fmt(M.installs), 'Macs that sent their mods', 'each one’s newest list'],
-          [fmt(M.avg_mods_on, 1), 'Catalogue mods on', 'on a Mac, on average'],
+          [fmt(M.avg_mods_on, 1), 'Catalogue mods on', 'average per Mac'],
           [fmt(cat.length), 'Catalogue mods in use', 'on at least one Mac'],
           [fmt(own.length), 'Built-in mods in use', 'on at least one Mac'],
         ])}
@@ -557,10 +557,10 @@
         ${stats([
           [fmt(u.installs), 'Macs sharing', `in the last ${d.days || 90} days`],
           [fmt(u.installs_7d), 'Active in 7 days', has(u.installs_30d) ? `${fmt(u.installs_30d)} in 30 days` : ''],
-          [fmt(u.launches), 'Launches of the app', has(L.avg_launches_a_day) ? `${fmt(L.avg_launches_a_day, 1)} a day on a Mac that used it` : ''],
-          [has(L.avg_minutes_a_day) ? mins(L.avg_minutes_a_day) : '—', 'In the app a day', has(L.install_days) ? `on average, over ${plural(L.install_days, 'Mac-day')}` : ''],
+          [fmt(u.launches), 'Launches of the app', has(L.avg_launches_a_day) ? `${fmt(L.avg_launches_a_day, 1)} per day on each Mac that used it` : ''],
+          [has(L.avg_minutes_a_day) ? mins(L.avg_minutes_a_day) : '—', 'Time in the app per day', has(L.install_days) ? `on average, over ${plural(L.install_days, 'Mac-day')}` : ''],
         ])}
-        ${section('Each day', 'Macs that opened the app, and how often.',
+        ${section('Each day', 'Macs that opened the app and how often.',
           `${daily.length > 1 ? chart('bench-daily', 240, 'Macs and launches each day') : ''}
           ${table([
             { k: 'day', t: 'Day', r: r => esc(dayText(r.day)) }, { k: 'installs', t: 'Macs', num: true, r: r => fmt(r.installs) },
@@ -645,7 +645,7 @@
         ${stats([
           ...keys.map(k => [plural(S[k].devices, 'device'), SOURCES[k][0], `${plural(S[k].launches, 'launch', 'launches')}, last seen ${S[k].last_day ? dayText(S[k].last_day) : '—'}`]),
           [fmt(servers.starts), 'Servers started', `${plural(servers.restarts, 'restart')} on ${plural(servers.devices, 'device')}`],
-          [fmt(games.joins), 'Games joined', `${pct(games.omp_share)} through open.mp, ${fmt(games.median_minutes_on_server, 1)} min on a server (median)`],
+          [fmt(games.joins), 'Games joined', `${pct(games.omp_share)} through open.mp, ${fmt(games.median_minutes_on_server, 1)} min per server (median)`],
         ])}
         ${section('Devices active each day', 'Devices that sent anything that day, by tool.', chart('omp-daily', 280, 'Devices active each day, by tool'))}`;
       CK().line('omp-daily', { range: 'All', yLabel: 'Devices', defaults: { curve: 'straight' }, series: keys.map(k => ({

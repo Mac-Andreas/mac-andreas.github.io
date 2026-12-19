@@ -82,7 +82,7 @@
     const stars = r.stars ? `<span class="star">★ ${r.stars}</span>` : '';
     const forks = r.forks ? `<span class="fork">⑂ ${r.forks}</span>` : '';
     const lic = r.license && r.license !== 'NOASSERTION' ? `<span class="lic">${esc(r.license)}</span>` : '';
-    const upd = r.pushed_at ? `<span class="upd" title="${esc(new Date(r.pushed_at).toLocaleString('en-GB'))}">Updated ${ago(r.pushed_at)}</span>` : '';
+    const upd = r.pushed_at ? `<span class="upd" title="${esc(window.ChartKit.time.stamp(Date.parse(r.pushed_at)))}">Updated ${ago(r.pushed_at)}</span>` : '';
     const tags = [r.fork ? '<span class="repo-tag fork-tag">Fork</span>' : '', r.archived ? '<span class="repo-tag archived-tag">Archived</span>' : ''].join('');
     return `
       <a class="repo-card${tags ? ' has-tags' : ''}" href="${esc(r.html_url)}" target="_blank" rel="noopener">

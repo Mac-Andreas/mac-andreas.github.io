@@ -5,18 +5,19 @@
 //                  by region), Links (a notice before another website opens)
 //   Accessibility  Basic (one-tap presets) and Advanced (every value typed or
 //                  stepped): text, colour, reading and navigation, motion
-//   Time zone      how times are shown: GMT as recorded, the visitor's own
-//                  zone, or any zone from a list
+//   Date and time  how times are shown: a 12-hour or 24-hour clock, in GMT as
+//                  recorded, the visitor's own zone, or any zone from a list
 // Everything is saved on the device (localStorage) and applied before first
 // paint by the small script in index.html's head. Nothing is sent anywhere.
 //
 // Others hear of a change through events on document: 'ma:theme' (the mode or
-// the colours), 'ma:timezone' (the zone), 'a11ychange'.
+// the colours), 'ma:timezone' (the zone or the clock), 'a11ychange'.
 
 // Site preferences, saved in localStorage('sitePrefs'):
 //   extWarn  ask before following a link to another website (default on)
 //   lang     'auto' or an English region
 //   tz       'auto' (the visitor's zone), 'UTC' (as recorded) or an IANA name
+//   hours    'auto' (the device's clock, else its region's, else 24), '12' or '24'
 window.sitePrefs = (() => {
   const KEY = 'sitePrefs';
   const get = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
@@ -209,6 +210,45 @@ window.sitePalette = (() => {
   return { FIELDS, SITE, get, seed, save, clear, current, choose, ratio };
 })();
 
+// The clock: 12-hour or 24-hour. 'auto' asks, in this order,
+//   the device   the clock the browser's own language setting uses. A language
+//                with no country ("en") says nothing about the clock: skipped
+//   the region   the country of any of the browser's languages, else of its
+//                time zone, against the countries that use a 12-hour clock
+//   else         24-hour
+window.siteHours = (() => {
+  // Countries whose everyday clock is 12-hour (Unicode CLDR's preferred hour).
+  const TWELVE = new Set(('US CA AU NZ IN PK BD NP PH MY SG HK TW KR EG SA AE JO KW QA OM YE BH IQ SY LB PS LY SD DZ MR SO DJ ER ET ' +
+    'CO VE PA PR DO JM TT BS BB BM BZ GY AG DM GD KN LC VC KY VG VI TC AI MS GU AS MP UM FM MH PW FJ PG SB TO VU WS KI TV NR ' +
+    'GR CY AL ZM MW ZW NA BW SZ LS GM GH LR SL SS KH BT LK').split(' '));
+  // The country of a time zone, where its clock differs from its neighbours'.
+  const PLACE = [[/^America\/(New_York|Detroit|Chicago|Denver|Boise|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Nome|Adak|Menominee|Indiana|Kentucky|North_Dakota)/, 'US'], [/^(US\/|Pacific\/Honolulu)/, 'US'],
+    [/^(Canada\/|America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Moncton|Whitehorse|Yellowknife|Iqaluit))/, 'CA'],
+    [/^America\/(Bogota|Caracas|Panama|Puerto_Rico|Santo_Domingo|Jamaica|Port_of_Spain|Nassau|Barbados|Belize|Guyana)/, 'CO'], [/^Australia\//, 'AU'], [/^Pacific\/(Auckland|Chatham|Fiji|Guam)/, 'NZ'],
+    [/^Asia\/(Kolkata|Calcutta)/, 'IN'], [/^Asia\/(Karachi|Dhaka|Kathmandu|Manila|Kuala_Lumpur|Singapore|Hong_Kong|Taipei|Seoul|Riyadh|Dubai|Amman|Kuwait|Qatar|Muscat|Bahrain|Baghdad|Damascus|Beirut|Colombo|Phnom_Penh)/, 'PK'],
+    [/^Africa\/(Cairo|Tripoli|Khartoum|Algiers|Addis_Ababa|Accra|Lusaka|Harare)/, 'EG'], [/^(Europe\/(Athens|Tirane)|Asia\/Nicosia)/, 'GR']];
+  const languages = () => (navigator.languages && navigator.languages.length ? [...navigator.languages] : [navigator.language || '']).map(String);
+  const countryOf = (tag) => { const m = /-([A-Za-z]{2})\b/.exec(tag); return m ? m[1].toUpperCase() : ''; };
+  // { hours: 12 or 24, from: 'device', 'region' or '' }
+  const detect = () => {
+    try {
+      const o = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions();
+      const own = navigator.language || o.locale || '';
+      if ((countryOf(own) || !/^en\b/i.test(own)) && (o.hourCycle || typeof o.hour12 === 'boolean')) return { hours: o.hourCycle ? (/^h1[12]$/.test(o.hourCycle) ? 12 : 24) : (o.hour12 ? 12 : 24), from: 'device' };
+    } catch {}
+    const said = languages().map(countryOf).find(Boolean);
+    if (said) return { hours: TWELVE.has(said) ? 12 : 24, from: 'region' };
+    const zone = window.siteZone ? window.siteZone.detected : '';
+    const place = zone && PLACE.find(([re]) => re.test(zone));
+    if (place) return { hours: 12, from: 'region' };
+    return { hours: 24, from: zone ? 'region' : '' };
+  };
+  const chosen = () => { const v = String(window.sitePrefs.get().hours || 'auto'); return v === '12' || v === '24' ? v : 'auto'; };
+  const resolved = () => (chosen() === 'auto' ? detect().hours : +chosen());
+  const choose = (v) => { window.sitePrefs.set({ hours: String(v) === '12' || String(v) === '24' ? String(v) : 'auto' }); window.siteZone.apply(); };
+  return { detect, chosen, resolved, choose };
+})();
+
 // Time zone: the data is recorded in GMT; this is only how times are shown.
 // 'auto' is the visitor's own zone (from the browser), 'UTC' is as recorded.
 window.siteZone = (() => {
@@ -236,12 +276,15 @@ window.siteZone = (() => {
   const name = (z) => (z === 'UTC' ? 'GMT' : z.replace(/_/g, ' '));
   const apply = () => {
     const z = resolved();
-    if (window.ChartKit && window.ChartKit.time) { window.ChartKit.time.set(z); window.ChartKit.redrawAll(); }
+    if (window.ChartKit && window.ChartKit.time) { window.ChartKit.time.set(z); window.ChartKit.time.setHours(window.siteHours.resolved()); window.ChartKit.redrawAll(); }
     document.dispatchEvent(new CustomEvent('ma:timezone', { detail: { zone: z } }));
   };
   const choose = (v) => { window.sitePrefs.set({ tz: v === 'UTC' || (v && v !== 'auto' && ok(v)) ? v : 'auto' }); apply(); };
   return { detected, list, ok, chosen, resolved, offset, name, choose, apply };
 })();
+// (the charts' clock and zone, before anything is drawn or Settings opens:
+// this file loads after chart-kit.js)
+window.siteZone.apply();
 
 // Leaving-site notice: links to other websites open a short confirmation first.
 // "Don't show this again" (or Settings, under Preferences) turns it off on this device.
@@ -580,7 +623,7 @@ window.siteZone = (() => {
       '<div class="set-side" role="tablist" aria-orientation="vertical" aria-label="Settings sections">' +
         sideBtn('setTabPrefs', 'setPanePrefs', SIDE_ICON.prefs, 'Preferences', 'Mode, colours, language, links') +
         sideBtn('setTabA11y', 'setPaneA11y', SIDE_ICON.a11y, 'Accessibility', 'Text, colour, reading, motion') +
-        sideBtn('setTabZone', 'setPaneZone', SIDE_ICON.zone, 'Time zone', 'How times are shown') +
+        sideBtn('setTabZone', 'setPaneZone', SIDE_ICON.zone, 'Date and time', 'Clock and time zone') +
       '</div>' +
       '<div class="set-main">' +
         pane('setPanePrefs', 'setTabPrefs',
@@ -613,6 +656,12 @@ window.siteZone = (() => {
             '<p class="a11y-hint">Type any value, or step it with − and +. Leave a box empty to use the default. On/off choices are in Basic.</p>' +
             groupTabs('a11yA', advGroups))) +
         pane('setPaneZone', 'setTabZone',
+          '<p class="zone-clock" role="status"><b></b><span></span></p>' +
+          '<fieldset class="a11y-row hours-row"><legend>Clock</legend><div class="lang-list">' +
+            '<label class="lang-opt"><input type="radio" name="set-hours" value="auto"><span>Match this device<small class="hours-mine"></small></span></label>' +
+            '<label class="lang-opt"><input type="radio" name="set-hours" value="12"><span>12-hour<small>9:00 pm</small></span></label>' +
+            '<label class="lang-opt"><input type="radio" name="set-hours" value="24"><span>24-hour<small>21:00</small></span></label>' +
+          '</div></fieldset>' +
           '<fieldset class="a11y-row zone-row"><legend>Show times in</legend><div class="lang-list">' +
             '<label class="lang-opt"><input type="radio" name="set-zone" value="auto"><span>My time zone<small class="zone-mine"></small></span></label>' +
             '<label class="lang-opt"><input type="radio" name="set-zone" value="UTC"><span>GMT<small>As recorded</small></span></label>' +
@@ -621,7 +670,7 @@ window.siteZone = (() => {
           '<div class="a11y-adv-row zone-pick"><label for="zoneSearch">Find a time zone<small>a city or region</small></label>' +
             '<input type="text" class="a11y-text-input" id="zoneSearch" list="zoneList" placeholder="e.g. Europe/Paris" autocomplete="off" spellcheck="false"><datalist id="zoneList"></datalist></div>' +
           '<p class="zone-now a11y-hint" role="status"></p>' +
-          '<p class="a11y-hint">Server counts and the app’s totals are recorded in GMT, and stay stored that way. This only changes how times are shown: chart axes, the time in a chart’s hover and the “Updated” lines follow it and name the zone. Daily totals are counted over days in GMT and are labelled so. Your zone comes from your browser’s own setting; nothing is looked up online.</p>') +
+          '<p class="a11y-hint">Server counts and the app’s totals are recorded in GMT and stay stored that way. These two settings only change how times are shown, in charts, tables and exports. Daily totals are counted over days in GMT and are labelled so. Your clock and zone come from your browser: its language’s clock first, then its region’s, else 24-hour. Nothing is looked up online.</p>') +
       '</div>' +
     '</div>' +
     '<div class="a11y-foot"><span class="a11y-note">Saved on this device</span>' +
@@ -685,7 +734,7 @@ window.siteZone = (() => {
   panel.querySelectorAll('.set-main [role="tablist"]').forEach((list) => wireTabs(list, false));
 
   // ── Preferences ───────────────────────────────────────────────────
-  const { siteTheme, sitePalette, siteLang, sitePrefs, siteZone } = window;
+  const { siteTheme, sitePalette, siteLang, sitePrefs, siteZone, siteHours } = window;
   const syncTheme = () => {
     panel.querySelectorAll('input[name="set-theme"]').forEach((i) => { i.checked = i.value === siteTheme.chosen(); });
   };
@@ -735,8 +784,21 @@ window.siteZone = (() => {
     panel.querySelector('.zone-mine').textContent = siteZone.detected ? `${siteZone.name(siteZone.detected)}, ${siteZone.offset(siteZone.detected)}` : 'Not known from this browser: GMT is used';
     panel.querySelector('.zone-other').textContent = which === 'other' ? `${siteZone.name(c)}, ${siteZone.offset(c)}` : 'Choose one below';
     if (document.activeElement !== zoneInput) zoneInput.value = which === 'other' ? c : '';
-    panel.querySelector('.zone-now').textContent = `Times are shown in ${siteZone.name(z)} (${siteZone.offset(z)}).`;
+    panel.querySelector('.zone-now').textContent = '';
+    // The clock: what this device uses, and the time as it is now shown.
+    const mine = siteHours.detect(), hours = siteHours.chosen();
+    panel.querySelectorAll('input[name="set-hours"]').forEach((i) => { i.checked = i.value === hours; });
+    panel.querySelector('.hours-mine').textContent = `${mine.hours}-hour${mine.from === 'region' ? ', from its region' : mine.from ? '' : ', as it doesn’t say'}`;
+    sayClock();
   };
+  const sayClock = () => {
+    const z = siteZone.resolved(), T = window.ChartKit && window.ChartKit.time;
+    if (!T) return;
+    const p = T.parts(Date.now());
+    panel.querySelector('.zone-clock b').textContent = T.clock(p.h, p.min);
+    panel.querySelector('.zone-clock span').textContent = `now in ${siteZone.name(z)} (${siteZone.offset(z)})`;
+  };
+  setInterval(() => { if (!panel.hidden) sayClock(); }, 5000);
   const pickZone = () => {
     const raw = zoneInput.value.trim();
     if (!raw) return;
@@ -749,6 +811,7 @@ window.siteZone = (() => {
   zoneInput.addEventListener('change', pickZone);
   zoneInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); pickZone(); } });
   panel.querySelector('#setPaneZone').addEventListener('change', (e) => {
+    if (e.target.name === 'set-hours') { siteHours.choose(e.target.value); syncZone(); return; }
     if (e.target.name !== 'set-zone') return;
     if (e.target.value === 'other') { const c = siteZone.chosen(); if (c === 'auto' || c === 'UTC') { zoneInput.focus(); return; } }
     else siteZone.choose(e.target.value);
@@ -818,6 +881,7 @@ window.siteZone = (() => {
     sitePalette.clear();
     sitePrefs.set({ extWarn: true });
     siteLang.choose('auto');
+    siteHours.choose('auto');
     siteZone.choose('auto');
     syncPrefs();
   });
@@ -874,7 +938,7 @@ window.siteZone = (() => {
   const sayZone = () => {
     const z = siteZone.resolved();
     zoneLines.forEach((p) => {
-      p.innerHTML = `Times are shown in ${esc(siteZone.name(z))} (${esc(siteZone.offset(z))}); the data is recorded in GMT. <button type="button" class="zone-change">Change time zone</button>`;
+      p.innerHTML = `Times are shown in ${esc(siteZone.name(z))} (${esc(siteZone.offset(z))}) on a ${siteHours.resolved()}-hour clock; the data is recorded in GMT. <button type="button" class="zone-change">Change</button>`;
     });
   };
   document.addEventListener('click', (e) => { if (e.target.closest('.zone-change')) open('zone'); });
@@ -920,7 +984,3 @@ window.siteZone = (() => {
 
   apply();
 })();
-
-// The zone reaches the charts once they are there (this file loads after
-// chart-kit.js), and again whenever it is changed.
-window.siteZone.apply();

@@ -112,7 +112,7 @@
   };
   const KIND = {
     line:     { axisTitles: true, curve: 'smooth', stroke: 'solid', width: 2, points: false, fill: false,
-                hoverTime: true, crosshair: true },
+                hoverTime: true, crosshair: true, yFrom: 'auto' },
     bar:      { axisTitles: false, values: true, orient: 'auto' },
     stacked:  { axisTitles: false, values: true, orient: 'auto' },
     doughnut: { values: true, legend: 'right' },
@@ -154,6 +154,7 @@
   // changes with the zone.
   const Time = (() => {
     let zone = null;                     // null: the browser's own zone
+    let half = false;                    // true: a 12-hour clock (setHours)
     let cache = {};
     const dtf = (opts) => {
       const k = JSON.stringify(opts);
@@ -176,7 +177,12 @@
       const min = Math.round(offset(ms) / 60000), a = Math.abs(min);
       return min ? `GMT${min > 0 ? '+' : '−'}${Math.floor(a / 60)}${a % 60 ? `:${String(a % 60).padStart(2, '0')}` : ''}` : 'GMT';
     };
-    const hm = (p) => `${String(p.h).padStart(2, '0')}:${String(p.min).padStart(2, '0')}`;
+    const two = (n) => String(n).padStart(2, '0');
+    // "21:00" or "9:00 pm": every time of day the site writes.
+    const clock = (h, min = 0) => (half ? `${h % 12 || 12}:${two(min)} ${h % 24 < 12 ? 'am' : 'pm'}` : `${two(h % 24)}:${two(min)}`);
+    const hm = (p) => clock(p.h, p.min);
+    // An hour on an axis: "21", or "9" with am and pm said at 12 (and where asked).
+    const hourTick = (h, say) => (half ? `${h % 12 || 12}${say || h % 12 === 0 ? (h < 12 ? ' am' : ' pm') : ''}` : String(h));
     // "Wed, 16 Dec 2026 · 18:00 GMT+1" (the hover), "16 Dec 2026" or "16 Dec 2026 18:00" (the summary line).
     const moment = (ms, withTime = true) => { const p = parts(ms); return `${p.wd}, ${p.d} ${MON[p.m - 1]} ${p.y}${withTime ? ` · ${hm(p)} ${offsetName(ms)}` : ''}`; };
     const date = (ms, withTime) => { const p = parts(ms); return `${p.d} ${MON[p.m - 1]} ${p.y}${withTime ? ` ${hm(p)}` : ''}`; };
@@ -193,14 +199,14 @@
     // ticks sit (always on a boundary: an hour, midnight, a Monday, the 1st of
     // a month), what each says (short, never turned), and the axis title,
     // which carries what the ticks leave out (the zone, the dates, the year).
-    //   to 36 hours   the hours of the day, 0 to 23
+    //   to 36 hours   the hours of the day, 0 to 23 (or 12 am to 11 pm)
     //   to 8 days     the weekdays
-    //   to 45 days    the day of the month, weekly, the month where it changes
+    //   to 45 days    every day of the month, the month under it where it changes
     //   to 400 days   the months, the year on each January
     //   longer        quarters or half-years with their year, then years
     // Too many to fit: every 2nd, 3rd… boundary instead, never a turned label.
     function axis(min, max, width = 600) {
-      const len = max - min, ticks = [], text = new Map();
+      const len = max - min, ticks = [], text = new Map(), lines = new Set();
       const fit = (px) => Math.max(2, Math.floor(width / px));
       const put = (t, s) => { if (t >= min && t <= max) { ticks.push(t); text.set(t, s); } };
       const p0 = parts(min);
@@ -208,8 +214,8 @@
       if (!(len > 0)) { kind = 'day'; put(min, `${p0.d} ${MON[p0.m - 1]}`); }
       else if (len <= 36 * HOUR) {
         kind = 'hour';
-        const step = [1, 2, 3, 6, 12].find(n => len / (n * HOUR) <= fit(30)) || 12;
-        for (let h = 0, t; (t = at(p0.y, p0.m, p0.d, h)) <= max; h += step) put(t, String(parts(t).h));
+        const step = [1, 2, 3, 6, 12].find(n => len / (n * HOUR) <= fit(half ? 34 : 30)) || 12;
+        for (let h = 0, t; (t = at(p0.y, p0.m, p0.d, h)) <= max; h += step) put(t, hourTick(parts(t).h, !ticks.length));
         title = `Hour (${label()}), ${title}`;
       } else if (len <= 8.5 * DAY) {
         kind = 'weekday';
@@ -222,13 +228,21 @@
         for (let d = 0, t; (t = at(p0.y, p0.m, p0.d + d)) <= max; d += step) put(t, parts(t).wd);
       } else if (len <= 45 * DAY) {
         kind = 'day';
-        const step = len / (7 * DAY) <= fit(52) ? 7 : 14;
-        const monday = p0.d - ((new Date(Date.UTC(p0.y, p0.m - 1, p0.d)).getUTCDay() + 6) % 7);
+        // Every day, or every 2nd, 3rd… of each month (always its 1st) when
+        // they don't fit; the month on a second line where it starts.
+        const step = [1, 2, 3, 5, 7, 14].find(n => len / (n * DAY) <= fit(18)) || 14;
+        const days = (q) => new Date(Date.UTC(q.y, q.m, 0)).getUTCDate();
         let last = 0;
-        for (let d = monday, t; (t = at(p0.y, p0.m, d)) <= max; d += step) {
+        const name = (t, q) => { put(t, q.m !== last ? [String(q.d), MON[q.m - 1]] : String(q.d)); last = q.m; };
+        // (the first day, begun before the range: named at its start when there is room)
+        const next = at(p0.y, p0.m, p0.d + 1);
+        if (step === 1 && at(p0.y, p0.m, p0.d) < min && (next - min) / len * width >= 18) name(min, p0);
+        for (let d = 0, t; (t = at(p0.y, p0.m, p0.d + d)) <= max; d++) {
           if (t < min) continue;
           const q = parts(t);
-          put(t, q.m !== last ? `${q.d} ${MON[q.m - 1]}` : String(q.d)); last = q.m;
+          if ((q.d - 1) % step || (q.d > 1 && step > 1 && days(q) - q.d + 1 < step)) continue;
+          name(t, q);
+          if ((q.d - 1) % ({ 1: 7, 2: 8, 3: 6 }[step] || 1) === 0) lines.add(t);   // (about a week apart, from the 1st)
         }
       } else {
         const months = len / (30.44 * DAY), long = len > 400 * DAY;
@@ -240,11 +254,14 @@
         }
       }
       if (!ticks.length) put(min, `${p0.d} ${MON[p0.m - 1]}`);
-      return { kind, ticks, title, label: (t) => text.get(t) ?? '' };
+      // (a line up the plot at every tick, but weekly where every day is named)
+      return { kind, ticks, title, label: (t) => text.get(t) ?? '', line: (t) => kind !== 'day' || lines.has(t) };
     }
     return {
-      axis, moment, date, stamp, span, parts, at, label, id, offsetName,
+      axis, moment, date, stamp, span, parts, at, label, id, offsetName, clock, hourTick,
       get zone() { return zone; },
+      get hours() { return half ? 12 : 24; },
+      setHours(n) { half = +n === 12; },
       // null: the browser's zone; 'UTC': as recorded; else an IANA name.
       set(z) { zone = z || null; cache = {}; try { dtf({ year: 'numeric' }); } catch { zone = null; cache = {}; } },
     };
@@ -370,6 +387,22 @@
   }
   const isHoriz = (rec, p) => (p.orient === 'h' ? true : p.orient === 'v' ? false : !!rec.spec.horizontal);
 
+  // The value axis of a line chart: fitted to what is on screen when the
+  // lines sit far above zero (their lowest over half their highest), so a
+  // small movement can be seen; from zero otherwise, when filled, or when
+  // asked ("Value axis" in the chart's settings). Never finer than a few
+  // per cent of the level, so a flat line stays flat. Returns { min, max,
+  // step }, or null for an axis from zero.
+  function fitAxis(values, p) {
+    if (p.yFrom === 'zero' || p.fill || !values.length) return null;
+    const lo = Math.min(...values), hi = Math.max(...values);
+    if (!(hi > 0) || (p.yFrom === 'auto' && lo / hi <= 0.5)) return null;
+    const span = Math.max(hi - lo, hi * 0.06), raw = span / 4, mag = 10 ** Math.floor(Math.log10(raw));
+    const step = Math.max(1, [1, 2, 2.5, 5, 10].map(n => n * mag).find(n => n >= raw));
+    const min = Math.max(0, Math.floor((lo - span * 0.12) / step) * step);
+    return min > 0 ? { min, max: Math.ceil((hi + span * 0.08) / step) * step, step } : null;
+  }
+
   function buildLine(rec, p, th, exp) {
     const s = rec.spec;
     const { lo, hi } = windowIdx(rec);
@@ -378,6 +411,9 @@
     const stats = seriesStats(rec, win);
     const visible = orderSeries(rec, p, stats).filter(se => !p.hidden.includes(se.key));
     const w = Math.max(1, Math.min(5, +p.width || 2));
+    // (years of history have months between points: joined straight, so the
+    // line shows no shape the points don't; unless Smooth was chosen)
+    const smooth = p.curve === 'smooth' && (maxT - minT <= 400 * DAY || (store[rec.id] || {}).curve === 'smooth');
     const dash = p.stroke === 'dashed' ? [w * 3, w * 2] : p.stroke === 'dotted' ? [0.5, w * 2.2] : [];
     const datasets = visible.map(se => {
       const col = colorOf(p, se.key, se.color);
@@ -386,8 +422,8 @@
         data: win.map(t => { const pt = se.map.get(t); return { x: t, y: pt ? pt.y : null, est: !!(pt && pt.est) }; }),
         borderColor: col, backgroundColor: col + '22', pointBackgroundColor: col, pointBorderColor: col,
         borderWidth: w, borderDash: dash, borderCapStyle: p.stroke === 'dotted' ? 'round' : 'butt',
-        tension: p.curve === 'smooth' ? 0.3 : 0,
-        cubicInterpolationMode: p.curve === 'smooth' ? 'monotone' : 'default',
+        tension: smooth ? 0.3 : 0,
+        cubicInterpolationMode: smooth ? 'monotone' : 'default',
         stepped: p.curve === 'stepped' ? 'before' : false,
         pointRadius: p.points ? Math.max(2, w) : 0, pointHoverRadius: w + 3,
         fill: p.fill ? 'origin' : false, spanGaps: true,
@@ -395,6 +431,7 @@
         segment: { borderDash: (c) => (c.chart.data.datasets[c.datasetIndex]?.data[c.p0DataIndex]?.est ? [5, 4] : undefined) },
       };
     });
+    const fit = fitAxis(datasets.flatMap(d => d.data.map(q => q.y).filter(v => v != null)), p);
     // (the axis: Time.axis, the same for every time chart; its ticks are
     // placed once the scale knows its width)
     let ax = Time.axis(minT, maxT, Math.max(120, (rec.canvas.clientWidth || 640) - 70));
@@ -419,14 +456,15 @@
           display: !!p.xLabels, color: th.axis, font: { size: 11 }, autoSkip: false, maxRotation: 0, minRotation: 0,
           callback: (v) => ax.label(v),
         },
-        grid: { display: !!p.gridLines, color: th.grid }, border: { color: th.grid },
+        grid: { display: !!p.gridLines, color: (c) => (c.tick && !ax.line(c.tick.value) ? 'transparent' : th.grid) }, border: { color: th.grid },
         title: axisTitle(p, th, ax.title),
       },
       y: {
-        position: p.yPos, beginAtZero: true,
-        ticks: { display: !!p.yLabels, color: th.axis, font: { size: 11 }, precision: 0, callback: (v) => fmt(v) },
+        position: p.yPos, ...(fit ? { min: fit.min, max: fit.max } : { beginAtZero: true }),
+        ticks: { display: !!p.yLabels, color: th.axis, font: { size: 11 }, precision: 0, ...(fit ? { stepSize: fit.step } : {}), callback: (v) => fmt(v) },
         grid: { display: !!p.gridLines, color: th.grid }, border: { color: th.grid },
-        title: axisTitle(p, th, s.yLabel),
+        // (an axis that doesn't start at zero says where it starts)
+        title: axisTitle(p, th, fit && s.yLabel ? `${s.yLabel} (axis from ${fmt(fit.min)})` : s.yLabel),
       },
     };
     o.onHover = (evt, _els, chart) => {
@@ -843,6 +881,7 @@
       html += sec('Axes',
         sel('xPos', 'X axis', [['bottom', 'Bottom'], ['top', 'Top']])
         + sel('yPos', 'Y axis', [['left', 'Left'], ['right', 'Right']])
+        + (k === 'line' ? sel('yFrom', 'Value axis', [['auto', 'Automatic'], ['zero', 'From zero'], ['fit', 'Fit to the data']], true) : '')
         + chk('xLabels', k === 'line' ? 'Show dates' : 'X labels')
         + chk('yLabels', 'Y labels')
         + chk('axisTitles', 'Axis titles')

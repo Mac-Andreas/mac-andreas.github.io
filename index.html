@@ -57,12 +57,12 @@
 <meta name="theme-color" content="#F4EEDD" media="(prefers-color-scheme: light)" />
 <link rel="icon" type="image/svg+xml" href="assets/brand/mark.svg" />
 <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
-<link rel="stylesheet" href="site/styles.css?v=202612191700" />
+<link rel="stylesheet" href="site/styles.css?v=202612191030" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Geist+Mono:wght@400;600&family=Inter:wght@400;500;600&display=swap" />
-<link rel="stylesheet" href="site/theme.css?v=202612191700" />
-<script src="site/icons.js?v=202612191700" defer></script>
+<link rel="stylesheet" href="site/theme.css?v=202612191030" />
+<script src="site/icons.js?v=202612191030" defer></script>
 </head>
 <body>
 
@@ -83,7 +83,7 @@
   <section id="home">
     <div class="intro">
       <h1>The game on your Mac, natively. The tools and the numbers around it.</h1>
-      <p>Mac-Andreas makes native Apple-silicon ports and tools for the open.mp and SA-MP community, and publishes live server counts and the frame rates players share.</p>
+      <p>Mac-Andreas makes native Apple-silicon ports and tools for the open.mp and <span class="nb">SA-MP</span> community and publishes live server counts and the frame rates players share.</p>
     </div>
 
     <div class="home-grid">
@@ -100,7 +100,7 @@
       <a href="#analytics-app" class="home-card home-card-disc" data-route="analytics">
         <span class="home-tag">MacAndreas App</span>
         <h3>Macs &amp; <span class="accent">frame rates</span></h3>
-        <p class="home-summary">Which Macs run MacAndreas, and how fast, from players who share.</p>
+        <p class="home-summary">Which Macs run MacAndreas and how fast, from players who share.</p>
         <div class="home-stat">
           <strong id="home-macs-count">—</strong><small>Macs sharing</small>
         </div>
@@ -133,7 +133,7 @@
   <section id="analytics">
     <div class="section-head">
       <h2><span class="accent">Analytics</span></h2>
-      <span class="meta">From MacAndreas players who chose to share, the open.mp tools, and live SA-MP and open.mp servers</span>
+      <span class="meta">From MacAndreas players who chose to share, the open.mp tools and live SA-MP and open.mp servers</span>
     </div>
     <div class="an-layout">
       <nav class="an-side" role="tablist" aria-orientation="vertical" aria-label="Analytics">
@@ -230,7 +230,7 @@
         <div class="legal-card-num">01</div>
         <div class="legal-card-tag">No tracking here</div>
         <h2>We don't track you.</h2>
-        <p>This site itself collects no analytics, sets no tracking cookies, and has no accounts or logins. Nothing about your visit is sent anywhere we control, and there is no database of visitors. What you choose in Settings (mode, colours, accessibility, language, time zone) is kept in your browser, on your device only.</p>
+        <p>This site itself collects no analytics, sets no tracking cookies and has no accounts or logins. Nothing about your visit is sent anywhere we control, and there is no database of visitors. What you choose in Settings (mode, colours, accessibility, language, time zone) is kept in your browser, on your device only.</p>
       </article>
 
       <article class="legal-card">
@@ -324,25 +324,25 @@
 </main>
 
 <footer>
+  <p>Server counts from open.mp, refreshed hourly. App totals from players who share.</p>
   <p class="footer-links">
-    <a href="#privacy"><svg class="foot-ico" aria-hidden="true"><use href="#ico-privacy"/></svg>Privacy</a>
-    <a href="#legal"><svg class="foot-ico" aria-hidden="true"><use href="#ico-legal"/></svg>Legal</a>
     <a href="https://github.com/Mac-Andreas" target="_blank" rel="noopener"><svg class="foot-ico" aria-hidden="true"><use href="#ico-garage"/></svg>GitHub</a>
   </p>
 </footer>
 
+<!-- (the page shown first: before the libraries, which come from a CDN) -->
+<script src="site/section-nav.js?v=202612191030" defer></script>
+<script src="site/analytics.js?v=202612191030" defer></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
-<script src="site/chart-kit.js?v=202612191700" defer></script>
-<script src="site/ui.js?v=202612191700" defer></script>
-<script src="site/classify.js?v=202612191700" defer></script>
-<script src="site/settings.js?v=202612191700" defer></script>
-<script src="site/servers.js?v=202612191700" defer></script>
-<script src="site/repos.js?v=202612191700" defer></script>
-<script src="site/benchmarks.js?v=202612191700" defer></script>
-<script src="site/analytics.js?v=202612191700" defer></script>
-<script src="site/section-nav.js?v=202612191700" defer></script>
+<script src="site/chart-kit.js?v=202612191030" defer></script>
+<script src="site/ui.js?v=202612191030" defer></script>
+<script src="site/classify.js?v=202612191030" defer></script>
+<script src="site/settings.js?v=202612191030" defer></script>
+<script src="site/servers.js?v=202612191030" defer></script>
+<script src="site/repos.js?v=202612191030" defer></script>
+<script src="site/benchmarks.js?v=202612191030" defer></script>
 </body>
 </html>

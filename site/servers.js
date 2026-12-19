@@ -175,7 +175,7 @@
     { k: 'servers', t: 'Servers', num: true, r: g => fmt(g.servers) }, { k: 'serverShare', t: 'Share', num: true, r: g => UI.pct(g.serverShare) },
     { k: 'players', t: 'Players', num: true, r: g => fmt(g.players) }, { k: 'playerShare', t: 'Share', num: true, r: g => UI.pct(g.playerShare) },
   ];
-  const EACH_COL = { k: 'each', t: 'Players a server', num: true, r: g => UI.fmt(g.each, 1) };
+  const EACH_COL = { k: 'each', t: 'Players per server', num: true, r: g => UI.fmt(g.each, 1) };
   // One switch, the same everywhere a view differs only by what is counted:
   // Servers or Players. Remembered by name; choosing draws the tab again.
   const _measure = {};
@@ -369,7 +369,7 @@
         [fmt(t.ompServers), 'open.mp servers', `${pctS(t.ompServers, t.totalServers)} of servers`],
         [fmt(t.sampServers), 'SA-MP servers', `${pctS(t.sampServers, t.totalServers)} of servers`],
       ])}
-      ${UI.section('Servers', 'Which servers are the largest, and what each is. Every server on the open.mp list; search by name, gamemode, genre, language, version or address.',
+      ${UI.section('Servers', 'Which servers are the largest and what is each one? Every server on the open.mp list; search by name, gamemode, genre, language, version or address.',
         UI.table([
           { k: 'rank', t: '#', num: true, r: r => fmt(r.rank) },
           { k: 'name', t: 'Server', cls: 'ax-clip', r: r => `<span title="${esc(r.name)}\n${esc(r.gm)}\n${esc(r.ip)}">${esc(r.name)}</span>` },
@@ -507,19 +507,20 @@
     const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
     const months = bucket(pts.filter(p => now - p.t < 400 * DAY), p => { const q = T.parts(p.t); return q.y * 12 + q.m - 1; }, p => { const q = T.parts(p.t); return `${MON[q.m - 1]} ${q.y}`; })
       .sort((a, b) => a.key - b.key);
-    months.forEach((g, i) => { const prev = months[i - 1]; g.change = prev && prev.key === g.key - 1 && prev.avg ? (g.avg - prev.avg) / prev.avg : null; });
+    // (a change only between two months that each stand on a week of snapshots or more)
+    months.forEach((g, i) => { const prev = months[i - 1]; g.change = prev && prev.key === g.key - 1 && prev.avg && prev.n >= 7 && g.n >= 7 ? (g.avg - prev.avg) / prev.avg : null; });
     const recent = pts.filter(p => now - p.t < 180 * DAY);
     const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], FULL = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
     const week = bucket(recent, p => WD.indexOf(T.parts(p.t).wd), p => FULL[T.parts(p.t).wd]).sort((a, b) => a.key - b.key);
     const band = (h) => Math.floor(h / 4);
-    const day = bucket(recent, p => band(T.parts(p.t).h), p => { const b = band(T.parts(p.t).h) * 4; return `${String(b).padStart(2, '0')}:00 to ${String(b + 4).padStart(2, '0')}:00`; }).sort((a, b) => a.key - b.key);
+    const day = bucket(recent, p => band(T.parts(p.t).h), p => { const b = band(T.parts(p.t).h) * 4; return `${T.clock(b)} to ${T.clock(b + 4)}`; }).sort((a, b) => a.key - b.key);
     const top = Math.max(...week.map(g => g.avg), ...day.map(g => g.avg), 1);
     const cols = (first) => [
       first,
       { k: 'avg', t: 'Average players', num: true, r: g => fmt(Math.round(g.avg)) },
       { t: '', cls: 'ax-barcell', r: g => UI.bar(g.avg / top) },
-      { k: 'peak', t: 'Peak', num: true, r: g => fmt(g.peak) }, { k: 'low', t: 'Low', num: true, r: g => fmt(g.low) },
-      { k: 'n', t: 'Snapshots', num: true, r: g => fmt(g.n), tip: 'How many recorded snapshots the row stands on.' },
+      { k: 'peak', t: 'Peak', num: true, r: g => fmt(g.peak) }, { k: 'low', t: 'Low', num: true, cls: 'ax-opt', r: g => fmt(g.low) },
+      { k: 'n', t: 'Snapshots', num: true, cls: 'ax-opt', r: g => fmt(g.n), tip: 'How many recorded snapshots the row stands on.' },
     ];
     box.innerHTML = `
       ${UI.section('Month by month', 'How each month compares with the one before: the average, highest and lowest player count of its snapshots, the last 13 months.',
@@ -527,9 +528,9 @@
           { k: 'key', t: 'Month', r: g => esc(g.name) },
           { k: 'avg', t: 'Average players', num: true, r: g => fmt(Math.round(g.avg)) },
           { k: 'change', t: 'Change', num: true, r: g => (g.change == null ? '<span class="ax-dash">—</span>' : `<span class="${g.change >= 0 ? 'ax-up' : 'ax-down'}">${g.change >= 0 ? '▲' : '▼'} ${UI.pct(Math.abs(g.change))}</span>`) },
-          { k: 'peak', t: 'Peak', num: true, r: g => fmt(g.peak) }, { k: 'low', t: 'Low', num: true, r: g => fmt(g.low) },
-          { k: 'avgServers', t: 'Average servers', num: true, r: g => fmt(Math.round(g.avgServers)) },
-          { k: 'n', t: 'Snapshots', num: true, r: g => fmt(g.n), tip: 'How many recorded snapshots the month stands on.' },
+          { k: 'peak', t: 'Peak', num: true, r: g => fmt(g.peak) }, { k: 'low', t: 'Low', num: true, cls: 'ax-opt', r: g => fmt(g.low) },
+          { k: 'avgServers', t: 'Average servers', num: true, cls: 'ax-opt', r: g => fmt(Math.round(g.avgServers)) },
+          { k: 'n', t: 'Snapshots', num: true, cls: 'ax-opt', r: g => fmt(g.n), tip: 'How many recorded snapshots the month stands on.' },
         ], months, { sortKey: 'key', label: 'Month by month', empty: 'Not enough history yet. Each month will be listed here with its average, peak and low.' }))}
       <div class="ax-grid">
         ${UI.section('By day of the week', 'Which days are busiest: players by weekday over the last 180 days.',
@@ -558,7 +559,7 @@
         : `<span class="kpi-delta dim">no change</span>${when}`;
     } else {
       const delta = ((to - from) / from) * 100, up = delta >= 0;
-      deltaHtml = `<span class="kpi-delta ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)}% <span class="dim">from ${fmt(from)}</span></span>${when}`;
+      deltaHtml = Math.abs(delta) < 0.05 ? `<span class="kpi-delta dim">no change <span class="dim">from ${fmt(from)}</span></span>${when}` : `<span class="kpi-delta ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)}% <span class="dim">from ${fmt(from)}</span></span>${when}`;
     }
     return `<div class="kpi-card ${color}"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(to)}</div>${deltaHtml}</div>`;
   }
@@ -572,7 +573,8 @@
   //   yr   → "last year (2025)"
   function periodLabel(rangeKey, baselineISO) {
     const d = new Date(baselineISO);
-    const dMon = (x) => x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    // (the year only when it isn't this one)
+    const dMon = (x) => x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(x.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
     const mon  = (x) => x.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
     switch (rangeKey) {
       case 'day':  return 'since yesterday';
@@ -633,7 +635,7 @@
         [fmt(full.length), 'Full servers', 'as many players as slots'],
         [fmt(locked.length), 'Need a password', `${pctS(locked.length, S)} of servers`],
       ])}
-      ${UI.section('Concentration', 'How much of the player base do the largest servers hold? Servers in order of size, and the share of all players held so far.',
+      ${UI.section('Concentration', 'How much of the player base do the largest servers hold? Servers in order of size and the share of all players held so far.',
         `${UI.chart('bd-curve', 300, 'Share of players held by the largest servers')}
         ${UI.table([
           { t: 'Servers', r: g => esc(g.name) },
@@ -651,12 +653,12 @@
           { k: 'pc', t: 'Players', num: true, r: r => fmt(r.pc) }, { k: 'pm', t: 'Slots', num: true, r: r => fmt(r.pm) }, { k: 'fill', t: 'Full', num: true, r: r => UI.pct(r.fill) },
           { k: 'platform', t: 'Platform' },
         ], fullest, { sortKey: 'fill', limit: 10, label: 'Fullest servers', empty: 'No server with ten slots or more has players right now.' }))}
-      ${UI.section('Platforms', 'How do open.mp and SA-MP compare? Servers, players, and how many of each platform’s servers are empty.',
+      ${UI.section('Platforms', 'How do open.mp and SA-MP compare? Servers, players and how many of each platform’s servers are empty.',
         UI.table([{ k: 'name', t: 'Platform' }, ...GROUP_COLS, EACH_COL,
           { k: 'empty', t: 'Empty', num: true, r: g => `${fmt(g.empty)} (${pctS(g.empty, g.servers)})` }], platforms, { sortKey: 'players', label: 'Platforms' }))}
       ${UI.section('Versions', 'Which versions are in use? The server software each server reports. For open.mp’s rise over time, see Trends.',
         UI.table([{ k: 'version', t: 'Version', r: g => `<span class="ax-code">${esc(g.version)}</span>` }, { k: 'platform', t: 'Platform' }, ...GROUP_COLS], versions, { sortKey: 'servers', limit: 12, label: 'Versions' }))}
-      ${UI.section('Open or locked', 'Can anyone join? Servers that need a password, and the players on them.',
+      ${UI.section('Open or locked', 'Can anyone join? Servers that need a password and the players on them.',
         UI.table([{ k: 'name', t: 'Server' }, ...GROUP_COLS, EACH_COL], openness, { sortKey: 'servers', label: 'Open or locked' }))}`;
     UI.fill(el);
 
@@ -876,7 +878,7 @@
     ]);
     if (!box) return;
     const top = list.slice(0, 12);
-    box.innerHTML = UI.section('Countries', 'Where are the servers hosted, and how many play on them? A server’s country is where its address is hosted, which is not always where its players are.',
+    box.innerHTML = UI.section('Countries', 'Where are the servers hosted and how many play on them? A server’s country is where its address is hosted, which is not always where its players are.',
       `${top.length ? UI.chart('geo-country', Math.max(160, 26 * top.length + 56), 'Largest countries') : ''}
       ${UI.table([{ k: 'name', t: 'Country' }, ...GROUP_COLS, EACH_COL], list, { sortKey: by, limit: 15, label: 'Countries', empty: 'No server has been placed yet. Countries appear once the addresses are located.' })}`,
       measureSwitch('country', 'servers'));
@@ -916,7 +918,7 @@ samp:    { game: 'GTA: San Andreas', label: 'SA-MP',      color: KP.ember },
       <p class="ax-note">How San Andreas multiplayer compares with the other GTA multiplayer platforms. SA-MP and open.mp come from the live server list;
         RAGE:MP (GTA V), MTA:SA (San Andreas) and VC:MP (Vice City) are recorded hourly from their own lists. alt:V and FiveM are asked hourly and appear
         if their lists answer. GTA III and GTA IV have no live list.</p>
-      ${UI.section('Platforms now', 'Which platform is largest right now? One bar a game: San Andreas stacks SA-MP, open.mp and MTA:SA.',
+      ${UI.section('Platforms now', 'Which platform is largest right now? One bar per game: San Andreas stacks SA-MP, open.mp and MTA:SA.',
         UI.chart('og-bench', 240, 'Platforms compared'), measureSwitch('platforms'))}
       ${UI.section('Platforms over time', 'How has each platform moved? Every platform on one time axis.',
         UI.chart('og-players', 340, 'Platforms over time'))}

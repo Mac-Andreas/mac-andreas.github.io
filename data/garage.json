@@ -110,7 +110,7 @@
       "archived": false,
       "fork": false,
       "language": "C",
-      "license": "MIT",
+      "license": "MITNC-1.0",
       "topics": [
         "crossover",
         "dll-injection",
@@ -159,7 +159,7 @@
       "archived": false,
       "fork": false,
       "language": "Pawn",
-      "license": "MIT",
+      "license": "MITNC-1.0",
       "topics": []
     },
     {
@@ -216,7 +216,7 @@
       "archived": false,
       "fork": false,
       "language": "TypeScript",
-      "license": "MIT",
+      "license": "MITNC-1.0",
       "topics": [
         "linux",
         "macos",

@@ -16,6 +16,12 @@
     JavaScript: '#f1e05a', Pawn: '#dbb284', Python: '#3572A5', Shell: '#89e051',
     Rust: '#dea584', Go: '#00ADD8', 'Objective-C': '#438eff', HTML: '#e34c26', CSS: '#563d7c',
   };
+  // Licences GitHub can't name (it says NOASSERTION or nothing): the org's
+  // own repositories under MIT + NO CLAUDE (LICENSE in each).
+  const OWN_LICENCES = {
+    'omp-crowd': 'MITNC-1.0', 'omp-MySQL': 'MITNC-1.0', 'omp-wine-injector': 'MITNC-1.0',
+    'omp-cmd': 'MITNC-1.0', 'vscode-open-pawn': 'MITNC-1.0',
+  };
 
   const grid = document.getElementById('repos-grid');
   const meta = document.getElementById('garage-meta');
@@ -81,7 +87,8 @@
       : '';
     const stars = r.stars ? `<span class="star">★ ${r.stars}</span>` : '';
     const forks = r.forks ? `<span class="fork">⑂ ${r.forks}</span>` : '';
-    const lic = r.license && r.license !== 'NOASSERTION' ? `<span class="lic">${esc(r.license)}</span>` : '';
+    const licName = OWN_LICENCES[r.name] || r.license;
+    const lic = licName && licName !== 'NOASSERTION' ? `<span class="lic">${esc(licName)}</span>` : '';
     const upd = r.pushed_at ? `<span class="upd" title="${esc(window.ChartKit.time.stamp(Date.parse(r.pushed_at)))}">Updated ${ago(r.pushed_at)}</span>` : '';
     const tags = [r.fork ? '<span class="repo-tag fork-tag">Fork</span>' : '', r.archived ? '<span class="repo-tag archived-tag">Archived</span>' : ''].join('');
     return `
